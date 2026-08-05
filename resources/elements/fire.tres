@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ElementResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://adapter/Resources/ElementResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "fire"
+DisplayName = "불"
+Bpm = 60.0
+BaseDamage = 12.0
+HasHealOnHit = false
+RequiresCombination = false
+TraitDescription = "적당한 데미지. 단일 스킬로도 강함."

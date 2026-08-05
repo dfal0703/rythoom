@@ -1,0 +1,15 @@
+[gd_scene load_steps=1 format=3]
+
+[node name="Lobby" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Placeholder" type="Label" parent="."]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 40.0
+offset_right = 600.0
+offset_bottom = 80.0
+text = "TODO: 원소 2종 선택 UI — GameManager.SetLoadout(left, right) 호출로 연결"

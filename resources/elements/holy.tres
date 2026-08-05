@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ElementResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://adapter/Resources/ElementResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "holy"
+DisplayName = "신성"
+Bpm = 60.0
+BaseDamage = 10.0
+HasHealOnHit = true
+RequiresCombination = false
+TraitDescription = "모든 공격에 힐 기능이 있음."

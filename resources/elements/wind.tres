@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ElementResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://adapter/Resources/ElementResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "wind"
+DisplayName = "바람"
+Bpm = 90.0
+BaseDamage = 6.0
+HasHealOnHit = false
+RequiresCombination = true
+TraitDescription = "다른 원소와 조합해야 강함. 단일 스킬이 없음."
