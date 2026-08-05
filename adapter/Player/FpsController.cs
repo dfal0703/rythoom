@@ -17,11 +17,12 @@ public partial class FpsController : CharacterBody3D
     [Export] public float Gravity = 20.0f;
     [Export] public NodePath CameraPath = "Camera3D";
 
-    private Camera3D _camera = null!;
+    /// <summary>PlayerCombat이 레이캐스트 원점으로 참조.</summary>
+    public Camera3D Camera { get; private set; } = null!;
 
     public override void _Ready()
     {
-        _camera = GetNode<Camera3D>(CameraPath);
+        Camera = GetNode<Camera3D>(CameraPath);
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
@@ -30,10 +31,10 @@ public partial class FpsController : CharacterBody3D
         if (@event is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
             RotateY(-motion.Relative.X * MouseSensitivity);
-            _camera.RotateX(-motion.Relative.Y * MouseSensitivity);
-            var rot = _camera.Rotation;
+            Camera.RotateX(-motion.Relative.Y * MouseSensitivity);
+            var rot = Camera.Rotation;
             rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
-            _camera.Rotation = rot;
+            Camera.Rotation = rot;
         }
 
         if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true })
@@ -50,8 +51,8 @@ public partial class FpsController : CharacterBody3D
         velocity.Y -= Gravity * (float)delta;
 
         Vector2 inputDir = Vector2.Zero;
-        if (Input.IsKeyPressed(Key.W)) inputDir.Y -= 1;
-        if (Input.IsKeyPressed(Key.S)) inputDir.Y += 1;
+        if (Input.IsKeyPressed(Key.W)) inputDir.Y += 1;
+        if (Input.IsKeyPressed(Key.S)) inputDir.Y -= 1;
         if (Input.IsKeyPressed(Key.A)) inputDir.X -= 1;
         if (Input.IsKeyPressed(Key.D)) inputDir.X += 1;
         inputDir = inputDir.Normalized();

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using Rythoom.Adapter.Lobby;
 using Rythoom.Core.Combat;
 
 namespace Rythoom.Adapter.Autoload;
@@ -16,6 +17,7 @@ public partial class InputBuffer : Node
 
     private readonly List<string> _recentElements = new();
     private ComboResolver? _resolver;
+    private IAltar? _activeAltar;
 
     [Signal]
     public delegate void ElementInputEventHandler(string elementId);
@@ -26,6 +28,16 @@ public partial class InputBuffer : Node
     public void Configure(ComboResolver resolver)
     {
         _resolver = resolver;
+    }
+
+    /// <summary>Altar.cs가 플레이어 진입/이탈 시 호출. 활성 제단이 있으면 클릭이
+    /// 전투 콤보 대신 원소 할당으로 라우팅된다.</summary>
+    public void SetActiveAltar(IAltar altar) => _activeAltar = altar;
+
+    public void ClearActiveAltar(IAltar altar)
+    {
+        if (ReferenceEquals(_activeAltar, altar))
+            _activeAltar = null;
     }
 
     public override void _Ready()
@@ -49,6 +61,12 @@ public partial class InputBuffer : Node
         };
         if (click is null)
             return;
+
+        if (_activeAltar is not null)
+        {
+            _activeAltar.AssignElement(click.Value);
+            return;
+        }
 
         var gameManager = GetNode<GameManager>("/root/GameManager");
         string? elementId = click == ClickInput.Left

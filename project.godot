@@ -13,7 +13,7 @@ config_version=5
 config/name="rythoom"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
-run/main_scene="res://scenes/combat.tscn"
+run/main_scene="res://scenes/title.tscn"
 
 [display]
 

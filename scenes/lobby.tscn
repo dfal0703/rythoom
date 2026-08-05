@@ -1,15 +1,98 @@
-[gd_scene load_steps=1 format=3]
+[gd_scene load_steps=17 format=3]
 
-[node name="Lobby" type="Control"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
+[ext_resource type="Script" path="res://adapter/Lobby/LobbyRoot.cs" id="1"]
+[ext_resource type="Script" path="res://adapter/Lobby/Entrance.cs" id="2"]
+[ext_resource type="Script" path="res://adapter/Lobby/SandbagDummy.cs" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/altar.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="5"]
+[ext_resource type="Resource" path="res://resources/elements/fire.tres" id="6"]
+[ext_resource type="Resource" path="res://resources/elements/holy.tres" id="7"]
+[ext_resource type="Resource" path="res://resources/elements/wind.tres" id="8"]
+[ext_resource type="Resource" path="res://resources/elements/earth.tres" id="9"]
+[ext_resource type="Resource" path="res://resources/elements/electric.tres" id="10"]
 
-[node name="Placeholder" type="Label" parent="."]
-layout_mode = 0
-offset_left = 40.0
-offset_top = 40.0
-offset_right = 600.0
-offset_bottom = 80.0
-text = "TODO: 원소 2종 선택 UI — GameManager.SetLoadout(left, right) 호출로 연결"
+[sub_resource type="BoxMesh" id="BoxMesh_1"]
+size = Vector3(30, 1, 26)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1"]
+size = Vector3(30, 1, 26)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2"]
+size = Vector3(3, 3, 2)
+
+[sub_resource type="SphereMesh" id="SphereMesh_Portal"]
+radius = 1.0
+height = 2.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Portal"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.45, 0.8, 0.98, 0.75)
+emission_enabled = true
+emission = Color(0.45, 0.8, 0.98, 1)
+emission_energy_multiplier = 1.5
+
+[node name="Lobby" type="Node3D"]
+script = ExtResource("1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-45, -30, 0)
+shadow_enabled = true
+
+[node name="Floor" type="StaticBody3D" parent="."]
+position = Vector3(0, -0.5, -5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("BoxMesh_1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("BoxShape3D_1")
+
+[node name="Player" parent="." instance=ExtResource("5")]
+position = Vector3(0, 0.9, 0)
+
+[node name="Sandbag" type="StaticBody3D" parent="."]
+position = Vector3(0, 0.9, 3)
+script = ExtResource("3")
+
+[node name="Icon" type="Sprite3D" parent="Sandbag"]
+pixel_size = 0.02
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Sandbag"]
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="AltarEarth" parent="." instance=ExtResource("4")]
+position = Vector3(-4.6, 0, -3.86)
+Element = ExtResource("9")
+
+[node name="AltarFire" parent="." instance=ExtResource("4")]
+position = Vector3(-2.54, 0, -5.44)
+Element = ExtResource("6")
+
+[node name="AltarHoly" parent="." instance=ExtResource("4")]
+position = Vector3(0, 0, -6)
+Element = ExtResource("7")
+
+[node name="AltarWind" parent="." instance=ExtResource("4")]
+position = Vector3(2.54, 0, -5.44)
+Element = ExtResource("8")
+
+[node name="AltarElectric" parent="." instance=ExtResource("4")]
+position = Vector3(4.6, 0, -3.86)
+Element = ExtResource("10")
+
+[node name="Entrance" type="Area3D" parent="."]
+position = Vector3(0, 1.5, -12)
+script = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Entrance"]
+shape = SubResource("BoxShape3D_2")
+
+[node name="Portal" type="MeshInstance3D" parent="Entrance"]
+scale = Vector3(1.2, 1.5, 0.12)
+mesh = SubResource("SphereMesh_Portal")
+material_override = SubResource("StandardMaterial3D_Portal")

@@ -7,6 +7,7 @@ namespace Rythoom.Adapter.Autoload;
 
 public enum GameFlowState
 {
+    Title,
     Lobby,
     Combat,
     WaveClear,
@@ -28,7 +29,7 @@ public partial class GameManager : Node
         "res://resources/elements/electric.tres",
     };
 
-    public GameFlowState CurrentState { get; private set; } = GameFlowState.Lobby;
+    public GameFlowState CurrentState { get; private set; } = GameFlowState.Title;
 
     /// <summary>로비에서 선택한 원소 ID. Left/Right 클릭에 각각 매핑됨.</summary>
     public string? LeftElementId { get; private set; }
@@ -41,11 +42,18 @@ public partial class GameManager : Node
     [Signal]
     public delegate void StateChangedEventHandler(GameFlowState newState);
 
+    [Signal]
+    public delegate void LeftElementChangedEventHandler(string elementId);
+
+    [Signal]
+    public delegate void RightElementChangedEventHandler(string elementId);
+
     public override void _Ready()
     {
         LoadElements();
 
-        // TODO: 로비 UI에서 SetLoadout을 호출하도록 연결되면 이 기본값은 제거.
+        // 로비 제단에서 아무것도 고르지 않은 채로 테스트할 때를 위한 기본값.
+        // 제단 앞에서 좌/우클릭하면 Altar.cs가 이 값을 덮어씀.
         SetLoadout("fire", "wind");
     }
 
@@ -66,8 +74,32 @@ public partial class GameManager : Node
 
     public void SetLoadout(string leftElementId, string rightElementId)
     {
-        LeftElementId = leftElementId;
-        RightElementId = rightElementId;
+        SetLeftElement(leftElementId);
+        SetRightElement(rightElementId);
+    }
+
+    /// <summary>제단에서 한쪽 손만 갱신할 때 사용 (다른 쪽 손은 유지).</summary>
+    public void SetLeftElement(string elementId)
+    {
+        LeftElementId = elementId;
+        EmitSignal(SignalName.LeftElementChanged, elementId);
+    }
+
+    public void SetRightElement(string elementId)
+    {
+        RightElementId = elementId;
+        EmitSignal(SignalName.RightElementChanged, elementId);
+    }
+
+    public bool TryGetElement(string? elementId, out ElementDefinition element)
+    {
+        if (elementId is not null && _elements.TryGetValue(elementId, out var found))
+        {
+            element = found;
+            return true;
+        }
+        element = default!;
+        return false;
     }
 
     public void TransitionTo(GameFlowState state)
