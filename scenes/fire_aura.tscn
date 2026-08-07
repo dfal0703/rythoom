@@ -20,6 +20,7 @@ height = 1.6
 
 [node name="FireAura" type="Area3D"]
 script = ExtResource("1")
+Duration = 5.0
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0.4, 0)

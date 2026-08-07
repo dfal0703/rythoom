@@ -102,13 +102,7 @@ public partial class RhythmRing : Control
     public override void _Draw()
     {
         Vector2 center = Size / 2f;
-        Vector2[] corners =
-        {
-            center + new Vector2(0, -Radius),  // 상 (0)
-            center + new Vector2(Radius, 0),   // 우 (1)
-            center + new Vector2(0, Radius),   // 하 (2)
-            center + new Vector2(-Radius, 0),  // 좌 (3)
-        };
+        Vector2[] corners = DiamondGeometry.BuildCorners(center, Radius);
 
         if (_flashAlpha > 0f)
         {
@@ -126,7 +120,7 @@ public partial class RhythmRing : Control
         {
             Vector2 a = corners[i];
             Vector2 b = corners[(i + 1) % corners.Length];
-            Vector2 mid = a.Lerp(b, 0.5f);
+            Vector2 mid = DiamondGeometry.EdgeMidpoint(corners, i);
             Vector2 normal = (b - a).Normalized().Orthogonal();
             DrawLine(mid - normal * TickLength / 2f, mid + normal * TickLength / 2f, RingColor, 2f);
         }

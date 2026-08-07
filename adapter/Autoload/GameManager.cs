@@ -37,7 +37,6 @@ public partial class GameManager : Node
 
     public IReadOnlyDictionary<string, ElementDefinition> Elements => _elements;
     private readonly Dictionary<string, ElementDefinition> _elements = new();
-    private ComboResolver? _comboResolver;
 
     [Signal]
     public delegate void StateChangedEventHandler(GameFlowState newState);
@@ -145,18 +144,5 @@ public partial class GameManager : Node
     {
         CurrentState = state;
         EmitSignal(SignalName.StateChanged, (int)state);
-    }
-
-    /// <summary>
-    /// 콤보 판정기를 지연 생성해서 반환 (InputBuffer가 자신의 _Ready에서 가져감).
-    /// 샘플 콤보 하나만 등록 — 기획서 예시(불-바람-바람-불 -> 화염 토네이도).
-    /// 실제 콤보 밸런싱 표는 추후 기획 확정 후 여기에 추가.
-    /// </summary>
-    public ComboResolver GetComboResolver()
-    {
-        return _comboResolver ??= new ComboResolver(new[]
-        {
-            new ComboDefinition("fire_tornado", new[] { "fire", "wind", "wind", "fire" }),
-        });
     }
 }

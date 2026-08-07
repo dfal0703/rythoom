@@ -23,14 +23,24 @@ public static class SheetMusicLibrary
     /// 발사 시스템)가 그 역할을 대신한다. 여기 남는 건 "여러 눈금에 걸친" 진짜
     /// 콤보뿐. 정박만 쓰는 콤보(화염 토네이도)도 있고 엇박까지 쓰는 콤보(불꽃
     /// 오라)도 있음 — 단, 엇박은 평타 견제 대상이 아니라 콤보 전용이다.
-    /// 복합 콤보는 손 순서와 무관하게(어느 손에 뭘 끼든) 연주 가능해야 하므로 양쪽
-    /// 순서 모두에 등록.</summary>
-    private static readonly IReadOnlyDictionary<(string Left, string? Right), SheetMusic[]> KnownSheets =
-        new Dictionary<(string, string?), SheetMusic[]>
-        {
-            [("fire", "wind")] = new[] { FireTornado, FireAura },
-            [("wind", "fire")] = new[] { FireTornado, FireAura },
-        };
+    /// 복합 콤보는 손 순서와 무관하게(어느 손에 뭘 끼든) 연주 가능해야 하므로
+    /// RegisterSymmetric으로 양쪽 순서 모두에 등록 — 손 순서 하나만 등록하고 반대
+    /// 방향을 깜빡하는 실수를 원천 차단.</summary>
+    private static readonly IReadOnlyDictionary<(string Left, string? Right), SheetMusic[]> KnownSheets = BuildKnownSheets();
+
+    private static Dictionary<(string, string?), SheetMusic[]> BuildKnownSheets()
+    {
+        var sheets = new Dictionary<(string, string?), SheetMusic[]>();
+        RegisterSymmetric(sheets, "fire", "wind", FireTornado, FireAura);
+        return sheets;
+    }
+
+    private static void RegisterSymmetric(
+        Dictionary<(string, string?), SheetMusic[]> sheets, string a, string b, params SheetMusic[] combos)
+    {
+        sheets[(a, b)] = combos;
+        sheets[(b, a)] = combos;
+    }
 
     private static readonly IReadOnlyList<SheetMusicPreset> All = BuildAll();
 

@@ -104,26 +104,20 @@ public partial class SheetMusicPanel : Control
 
     private void DrawSlotDiamond(Vector2 center, SheetMusic? sheet)
     {
-        Vector2[] corners =
-        {
-            center + new Vector2(0, -DiamondRadius),
-            center + new Vector2(DiamondRadius, 0),
-            center + new Vector2(0, DiamondRadius),
-            center + new Vector2(-DiamondRadius, 0),
-        };
+        Vector2[] corners = DiamondGeometry.BuildCorners(center, DiamondRadius);
 
         for (int i = 0; i < corners.Length; i++)
             DrawLine(corners[i], corners[(i + 1) % corners.Length], BorderColor, 1.5f);
 
         // 꼭짓점 = 정박(0/1/2/3) = Beats의 짝수 인덱스.
         for (int i = 0; i < corners.Length; i++)
-            DrawTick(corners[i], sheet?.Beats[i * 2], NodeRadius);
+            DrawTick(corners[i], sheet?.Beats[i * SheetMusic.TicksPerBeat], NodeRadius);
 
         // 각 변 중점 = 엇박(.5) = Beats의 홀수 인덱스.
         for (int i = 0; i < corners.Length; i++)
         {
-            Vector2 mid = corners[i].Lerp(corners[(i + 1) % corners.Length], 0.5f);
-            DrawTick(mid, sheet?.Beats[i * 2 + 1], HalfBeatNodeRadius);
+            Vector2 mid = DiamondGeometry.EdgeMidpoint(corners, i);
+            DrawTick(mid, sheet?.Beats[i * SheetMusic.TicksPerBeat + 1], HalfBeatNodeRadius);
         }
     }
 

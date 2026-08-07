@@ -62,16 +62,16 @@ public partial class PlayerCombat : Node
 
     /// <summary>이번 마디의 8개 눈금(0, 0.5, 1, ... 3.5)에 입력된 원소. 마디가 끝날
     /// 때마다(MeasureTail) 전부 비운다.</summary>
-    private readonly string?[] _measureInputs = new string?[8];
+    private readonly string?[] _measureInputs = new string?[SheetMusic.TickCount];
 
     /// <summary>같은 인덱스의 _measureInputs가 기록될 때, 그 입력이 이상적인 눈금
     /// 위치에서 몇 초 벗어나 있었는지(부호 있음). 판정 정확도 디버그 로그용.</summary>
-    private readonly double?[] _measureOffsets = new double?[8];
+    private readonly double?[] _measureOffsets = new double?[SheetMusic.TickCount];
 
     /// <summary>이번 마디에 각 눈금이 이미 한 번 판정을 받았는지. 마구 클릭해서 같은
     /// 눈금을 여러 번 노려보는 걸 막기 위해 — 한 눈금당 딱 한 번(Miss든 아니든)만
     /// 채점하고, 그 뒤 같은 눈금을 향한 클릭은 전부 무시한다.</summary>
-    private readonly bool[] _slotClaimed = new bool[8];
+    private readonly bool[] _slotClaimed = new bool[SheetMusic.TickCount];
 
     public override void _Ready()
     {
@@ -101,7 +101,7 @@ public partial class PlayerCombat : Node
     private void OnElementInput(string elementId)
     {
         double measureLabel = _conductor.GetMeasureLabel();
-        int slot = Mathf.RoundToInt((float)measureLabel * 2f) % _measureInputs.Length;
+        int slot = Mathf.RoundToInt((float)measureLabel * SheetMusic.TicksPerBeat) % _measureInputs.Length;
 
         if (_slotClaimed[slot])
             return; // 이 눈금은 이번 마디에 이미 판정 끝 — 마구 클릭으로 다시 노려도 소용없음
@@ -117,7 +117,7 @@ public partial class PlayerCombat : Node
         _measureInputs[slot] = elementId;
         _measureOffsets[slot] = offsetSeconds;
 
-        bool isOnBeat = slot % 2 == 0; // 짝수 인덱스 = 정박(0/1/2/3). 홀수 = 엇박(.5), 콤보 전용.
+        bool isOnBeat = slot % SheetMusic.TicksPerBeat == 0; // 정박(0/1/2/3)만. 나머지는 엇박(.5), 콤보 전용.
         if (isOnBeat && grade is InputGrade.Perfect or InputGrade.Great)
             FireProjectile(elementId);
     }
@@ -126,7 +126,7 @@ public partial class PlayerCombat : Node
     /// 마디 경계(라벨 0/4)를 넘나드는 근접 입력도 올바르게 보정해서 계산한다.</summary>
     private double LabelOffsetSeconds(double measureLabel, int slot)
     {
-        double idealLabel = slot / 2.0;
+        double idealLabel = slot / (double)SheetMusic.TicksPerBeat;
         double deltaLabel = measureLabel - idealLabel;
         if (deltaLabel > 2.0) deltaLabel -= 4.0;
         else if (deltaLabel < -2.0) deltaLabel += 4.0;
@@ -161,7 +161,7 @@ public partial class PlayerCombat : Node
         {
             if (sheet.Beats[i] is null)
                 continue;
-            double label = i / 2.0;
+            double label = i / (double)SheetMusic.TicksPerBeat;
             double ms = (_measureOffsets[i] ?? 0.0) * 1000.0;
             details += $" | 박자{label}({sheet.Beats[i]}): {ms:+0.0;-0.0;0.0}ms";
         }
