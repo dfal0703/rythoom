@@ -57,6 +57,9 @@ public partial class Conductor : Node
 
     public double SecondsPerBeat => _core.SecondsPerBeat;
 
+    /// <summary>현재 비트 내 위상 (0~1, 0 = 정박) — RhythmRing 마커 애니메이션에 사용.</summary>
+    public double GetBeatPhase() => _core.GetBeatPhase(SongPositionSeconds);
+
     public override void _PhysicsProcess(double delta)
     {
         if (!_isPlaying || MusicPlayer is null)

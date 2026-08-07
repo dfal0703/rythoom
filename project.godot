@@ -11,20 +11,20 @@ config_version=5
 [application]
 
 config/name="rythoom"
-config/features=PackedStringArray("4.7", "Forward Plus")
-config/icon="res://icon.svg"
 run/main_scene="res://scenes/title.tscn"
-
-[display]
-
-window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
+config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+config/icon="res://icon.svg"
 
 [autoload]
 
 Conductor="*res://adapter/Autoload/Conductor.cs"
 GameManager="*res://adapter/Autoload/GameManager.cs"
 InputBuffer="*res://adapter/Autoload/InputBuffer.cs"
+
+[display]
+
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [dotnet]
 

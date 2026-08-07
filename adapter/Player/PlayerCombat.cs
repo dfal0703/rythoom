@@ -17,6 +17,10 @@ public partial class PlayerCombat : Node
     [Export] public PackedScene? ProjectileScene;
     [Export] public float MuzzleOffset = 0.8f;
 
+    /// <summary>클릭 판정이 나올 때마다 발신 — Reticle/RhythmRing/JudgmentPopup이 구독.</summary>
+    [Signal]
+    public delegate void JudgmentMadeEventHandler(string elementId, string grade);
+
     private Conductor _conductor = null!;
     private InputBuffer _inputBuffer = null!;
     private GameManager _gameManager = null!;
@@ -50,6 +54,7 @@ public partial class PlayerCombat : Node
         var window = BeatTimingWindow.ForSecondsPerBeat(_conductor.SecondsPerBeat);
         var grade = window.Grade(_conductor.GetOffsetFromNearestBeat());
         GD.Print($"[PlayerCombat] {elementId} 입력 — 판정: {grade}");
+        EmitSignal(SignalName.JudgmentMade, elementId, grade.ToString());
 
         FireProjectile(elementId);
     }

@@ -43,6 +43,13 @@ public sealed class ConductorCore
         return (long)Math.Round(GetBeatPosition(songPositionSeconds));
     }
 
+    /// <summary>비트 내 위상 (0~1, 0 = 정박). 판정 UI에서 비트 사이클 애니메이션에 사용.</summary>
+    public double GetBeatPhase(double songPositionSeconds)
+    {
+        double beatPos = GetBeatPosition(songPositionSeconds);
+        return beatPos - Math.Floor(beatPos);
+    }
+
     /// <summary>두 원소를 동시 장착했을 때의 실효 BPM (기획서: "두 원소의 평균").</summary>
     public static double AverageBpm(double bpmA, double bpmB) => (bpmA + bpmB) / 2.0;
 }
