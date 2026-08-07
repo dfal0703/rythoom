@@ -1,6 +1,5 @@
 using Godot;
 using Rythoom.Adapter.Autoload;
-using Rythoom.Core.Rhythm;
 
 namespace Rythoom.Adapter.Combat;
 
@@ -27,7 +26,7 @@ public partial class CombatSession : Node3D
         gameManager.TransitionTo(GameFlowState.Combat);
 
         _conductor = GetNode<Conductor>("/root/Conductor");
-        _conductor.SetBpm(ComputeEffectiveBpm(gameManager));
+        _conductor.SetBpm(gameManager.ComputeEffectiveBpm(FallbackBpm));
 
         if (!HasNode(MusicPlayerPath) || GetNode(MusicPlayerPath) is not AudioStreamPlayer musicPlayer)
         {
@@ -48,19 +47,5 @@ public partial class CombatSession : Node3D
     public override void _ExitTree()
     {
         _conductor?.Stop();
-    }
-
-    private double ComputeEffectiveBpm(GameManager gameManager)
-    {
-        bool hasLeft = gameManager.TryGetElement(gameManager.LeftElementId, out var left);
-        bool hasRight = gameManager.TryGetElement(gameManager.RightElementId, out var right);
-
-        if (hasLeft && hasRight)
-            return ConductorCore.AverageBpm(left.Bpm, right.Bpm);
-        if (hasLeft)
-            return left.Bpm;
-        if (hasRight)
-            return right.Bpm;
-        return FallbackBpm;
     }
 }

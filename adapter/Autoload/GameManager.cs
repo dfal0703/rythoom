@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Godot;
 using Rythoom.Adapter.Resources;
 using Rythoom.Core.Combat;
+using Rythoom.Core.Rhythm;
 
 namespace Rythoom.Adapter.Autoload;
 
@@ -26,7 +27,6 @@ public partial class GameManager : Node
         "res://resources/elements/holy.tres",
         "res://resources/elements/wind.tres",
         "res://resources/elements/earth.tres",
-        "res://resources/elements/electric.tres",
     };
 
     public GameFlowState CurrentState { get; private set; } = GameFlowState.Title;
@@ -91,6 +91,27 @@ public partial class GameManager : Node
         EmitSignal(SignalName.RightElementChanged, elementId);
     }
 
+    /// <summary>빈 제단에서 왼손 원소를 해제. 오른손마저 비어있으면(원소를 하나도 안
+    /// 남기게 되면) 거부하고 false를 반환 — 최소 한 원소는 항상 장착돼 있어야 한다.</summary>
+    public bool ClearLeftElement()
+    {
+        if (RightElementId is null)
+            return false;
+        LeftElementId = null;
+        EmitSignal(SignalName.LeftElementChanged, "");
+        return true;
+    }
+
+    /// <summary>빈 제단에서 오른손 원소를 해제. 왼손마저 비어있으면 거부.</summary>
+    public bool ClearRightElement()
+    {
+        if (LeftElementId is null)
+            return false;
+        RightElementId = null;
+        EmitSignal(SignalName.RightElementChanged, "");
+        return true;
+    }
+
     public bool TryGetElement(string? elementId, out ElementDefinition element)
     {
         if (elementId is not null && _elements.TryGetValue(elementId, out var found))
@@ -100,6 +121,24 @@ public partial class GameManager : Node
         }
         element = default!;
         return false;
+    }
+
+    /// <summary>
+    /// 현재 로드아웃 기준 실효 BPM (기획서: 원소 하나면 그 bpm, 둘이면 평균).
+    /// 로비(원소 미리보기)와 전투(실제 판정)가 같은 규칙을 공유하도록 여기 한 곳에 둠.
+    /// </summary>
+    public double ComputeEffectiveBpm(double fallbackBpm)
+    {
+        bool hasLeft = TryGetElement(LeftElementId, out var left);
+        bool hasRight = TryGetElement(RightElementId, out var right);
+
+        if (hasLeft && hasRight)
+            return ConductorCore.AverageBpm(left.Bpm, right.Bpm);
+        if (hasLeft)
+            return left.Bpm;
+        if (hasRight)
+            return right.Bpm;
+        return fallbackBpm;
     }
 
     public void TransitionTo(GameFlowState state)

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 Id = "earth"
 DisplayName = "땅"
-Bpm = 30.0
+Bpm = 15.0
 BaseDamage = 20.0
 HasHealOnHit = false
 RequiresCombination = false

@@ -6,7 +6,7 @@
 script = ExtResource("1")
 Id = "holy"
 DisplayName = "신성"
-Bpm = 60.0
+Bpm = 30.0
 BaseDamage = 10.0
 HasHealOnHit = true
 RequiresCombination = false

@@ -14,7 +14,6 @@ public static class ElementColor
         "holy" => new Color(0.95f, 0.9f, 0.65f),
         "wind" => new Color(0.55f, 0.9f, 0.75f),
         "earth" => new Color(0.5f, 0.35f, 0.2f),
-        "electric" => new Color(0.95f, 0.9f, 0.2f),
         _ => new Color(0.5f, 0.5f, 0.5f),
     };
 }

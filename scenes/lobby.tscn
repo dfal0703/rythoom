@@ -9,7 +9,7 @@
 [ext_resource type="Resource" path="res://resources/elements/holy.tres" id="7"]
 [ext_resource type="Resource" path="res://resources/elements/wind.tres" id="8"]
 [ext_resource type="Resource" path="res://resources/elements/earth.tres" id="9"]
-[ext_resource type="Resource" path="res://resources/elements/electric.tres" id="10"]
+[ext_resource type="AudioStream" path="res://audio/placeholder_music.wav" id="11"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_1"]
 size = Vector3(30, 1, 26)
@@ -81,9 +81,11 @@ Element = ExtResource("7")
 position = Vector3(2.54, 0, -5.44)
 Element = ExtResource("8")
 
-[node name="AltarElectric" parent="." instance=ExtResource("4")]
+[node name="AltarEmpty" parent="." instance=ExtResource("4")]
 position = Vector3(4.6, 0, -3.86)
-Element = ExtResource("10")
+
+[node name="MusicPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("11")
 
 [node name="Entrance" type="Area3D" parent="."]
 position = Vector3(0, 1.5, -12)

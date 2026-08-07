@@ -6,7 +6,7 @@
 script = ExtResource("1")
 Id = "fire"
 DisplayName = "불"
-Bpm = 60.0
+Bpm = 30.0
 BaseDamage = 12.0
 HasHealOnHit = false
 RequiresCombination = false

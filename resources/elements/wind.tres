@@ -6,7 +6,7 @@
 script = ExtResource("1")
 Id = "wind"
 DisplayName = "바람"
-Bpm = 90.0
+Bpm = 50.0
 BaseDamage = 6.0
 HasHealOnHit = false
 RequiresCombination = true
