@@ -15,11 +15,17 @@ run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"
 
+[audio]
+
+buses/default_bus_layout="res://audio/bus_layout.tres"
+
 [autoload]
 
-Conductor="*res://adapter/Autoload/Conductor.cs"
 GameManager="*res://adapter/Autoload/GameManager.cs"
+Conductor="*res://adapter/Autoload/Conductor.cs"
 InputBuffer="*res://adapter/Autoload/InputBuffer.cs"
+SettingsManager="*res://adapter/Autoload/SettingsManager.cs"
+PauseMenu="*res://scenes/pause_menu.tscn"
 
 [display]
 

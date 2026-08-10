@@ -86,6 +86,7 @@ position = Vector3(4.6, 0, -3.86)
 
 [node name="MusicPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("11")
+bus = &"Music"
 
 [node name="Entrance" type="Area3D" parent="."]
 position = Vector3(0, 1.5, -12)

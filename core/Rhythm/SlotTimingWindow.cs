@@ -9,9 +9,7 @@ public enum InputGrade
 }
 
 /// <summary>
-/// 눈금(정박/엇박)에서 벗어난 정도(초)에 따른 판정 등급 산출. 고정 ms 허용 오차 —
-/// RhythmRing의 8눈금(0, 0.5, 1, ... 3.5)은 BPM과 무관하게 화면상 같은 간격으로
-/// 돌므로, 곡 BPM 비례가 아니라 고정 시간 오차로 판정한다.
+/// 눈금(정박/엇박)에서 벗어난 정도(초)에 따른 판정 등급 산출.
 /// </summary>
 public readonly struct SlotTimingWindow
 {
@@ -24,6 +22,30 @@ public readonly struct SlotTimingWindow
         PerfectToleranceSeconds = perfectToleranceSeconds;
         GreatToleranceSeconds = greatToleranceSeconds;
         GoodToleranceSeconds = goodToleranceSeconds;
+    }
+
+    /// <summary>
+    /// 곡 BPM에 비례하는 판정창을 만든다. 입력은 항상 가장 가까운 눈금 하나에
+    /// 반올림으로 배정되므로(호출부의 슬롯 배정 로직), 배정된 눈금에서 실제로
+    /// 벌어질 수 있는 오차는 최대 눈금 간격의 절반(secondsPerBeat / (2 * tickCount))을
+    /// 못 넘는다 — 이걸 "도달 가능한 최대 오차"로 보고, 각 등급 허용치를 그 값의
+    /// 비율(0~1)로 정의한다. 비율이 1을 넘지만 않으면 어떤 BPM에서도(원소 BPM이
+    /// 늘어나도) Good 판정창이 이 상한을 넘어 "Miss가 원천적으로 안 나오는" 상태가
+    /// 될 수 없다 — 고정 ms였을 때 실제로 겪은 문제(BPM 50에서 Good 90ms가 최대
+    /// 도달 가능 오차 75ms를 넘어버려 Miss 불가능해졌던 것)의 재발을 구조적으로 막음.
+    /// </summary>
+    public static SlotTimingWindow FromBeatRatios(
+        double secondsPerBeat,
+        int tickCount,
+        double perfectRatio,
+        double greatRatio,
+        double goodRatio)
+    {
+        double maxReachableOffsetSeconds = secondsPerBeat / (2.0 * tickCount);
+        return new SlotTimingWindow(
+            maxReachableOffsetSeconds * perfectRatio,
+            maxReachableOffsetSeconds * greatRatio,
+            maxReachableOffsetSeconds * goodRatio);
     }
 
     public InputGrade Grade(double offsetSeconds)

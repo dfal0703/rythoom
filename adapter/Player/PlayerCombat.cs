@@ -8,8 +8,12 @@ namespace Rythoom.Adapter.Player;
 
 /// <summary>
 /// InputBuffer(Autoload)가 감지한 클릭 시그널을 받아 눈금(정박/엇박)에서 벗어난
-/// 정도로 등급(Perfect ±25ms / Great ±40ms / Good ±60ms / 그 밖은 Miss)을 매기고,
-/// 그 등급에 따라 두 갈래로 처리한다.
+/// 정도로 등급(Perfect/Great/Good/Miss)을 매기고, 그 등급에 따라 두 갈래로 처리한다.
+///
+/// 판정창은 고정 ms가 아니라 BPM 비례(SlotTimingWindow.FromBeatRatios, 눈금 간
+/// 최대 도달 가능 오차에 대한 비율)로 정한다 — 원소 BPM이 올라갈수록(예: wind
+/// 50bpm) 눈금 간격이 좁아지는데 고정 ms를 쓰면 그 간격보다 판정창이 넓어져
+/// Miss가 원천적으로 안 나오는 로드아웃이 생길 수 있어서다.
 ///
 /// 1) 평타: "정박"(0/1/2/3)에서 Perfect나 Great면 그 자리에서 즉시 원소 구체를
 ///    발사한다. Good은 "맞긴 맞았지만 평타로는 실패한 판정"이라 발사 안 함. 엇박
@@ -33,9 +37,11 @@ public partial class PlayerCombat : Node
     [Export] public PackedScene? FireAuraScene;
     [Export] public float MuzzleOffset = 0.8f;
     [Export] public float FireTornadoMaxRange = 50f;
-    [Export] public double PerfectToleranceSeconds = 0.025;
-    [Export] public double GreatToleranceSeconds = 0.040;
-    [Export] public double GoodToleranceSeconds = 0.060;
+    /// <summary>눈금 간 최대 도달 가능 오차(secondsPerBeat / 16) 대비 비율(0~1).
+    /// 1을 넘으면 그 등급이 사실상 항상 나와버리니 넘기지 말 것 — SlotTimingWindow.FromBeatRatios 참고.</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")] public double PerfectToleranceRatio = 0.35;
+    [Export(PropertyHint.Range, "0,1,0.01")] public double GreatToleranceRatio = 0.60;
+    [Export(PropertyHint.Range, "0,1,0.01")] public double GoodToleranceRatio = 0.90;
 
     /// <summary>클릭 판정이 나올 때마다 발신 — Reticle/RhythmRing이 구독.</summary>
     [Signal]
@@ -58,7 +64,6 @@ public partial class PlayerCombat : Node
     private PackedScene _projectileScene = null!;
     private PackedScene _fireTornadoScene = null!;
     private PackedScene _fireAuraScene = null!;
-    private SlotTimingWindow _timingWindow;
 
     /// <summary>이번 마디의 8개 눈금(0, 0.5, 1, ... 3.5)에 입력된 원소. 마디가 끝날
     /// 때마다(MeasureTail) 전부 비운다.</summary>
@@ -82,7 +87,6 @@ public partial class PlayerCombat : Node
         _projectileScene = ProjectileScene ?? GD.Load<PackedScene>("res://scenes/projectile.tscn");
         _fireTornadoScene = FireTornadoScene ?? GD.Load<PackedScene>("res://scenes/fire_tornado.tscn");
         _fireAuraScene = FireAuraScene ?? GD.Load<PackedScene>("res://scenes/fire_aura.tscn");
-        _timingWindow = new SlotTimingWindow(PerfectToleranceSeconds, GreatToleranceSeconds, GoodToleranceSeconds);
 
         _inputBuffer.ElementInput += OnElementInput;
         _conductor.MeasureTail += OnMeasureTail;
@@ -108,7 +112,10 @@ public partial class PlayerCombat : Node
         _slotClaimed[slot] = true;
 
         double offsetSeconds = LabelOffsetSeconds(measureLabel, slot);
-        var grade = _timingWindow.Grade(offsetSeconds);
+        var timingWindow = SlotTimingWindow.FromBeatRatios(
+            _conductor.SecondsPerBeat, SheetMusic.TickCount,
+            PerfectToleranceRatio, GreatToleranceRatio, GoodToleranceRatio);
+        var grade = timingWindow.Grade(offsetSeconds);
         EmitSignal(SignalName.JudgmentMade, elementId, grade.ToString());
 
         if (grade == InputGrade.Miss)

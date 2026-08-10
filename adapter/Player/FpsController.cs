@@ -1,4 +1,5 @@
 using Godot;
+using Rythoom.Adapter.Autoload;
 
 namespace Rythoom.Adapter.Player;
 
@@ -9,6 +10,9 @@ namespace Rythoom.Adapter.Player;
 /// 이동 키는 우선 raw keycode로 처리 — 리바인딩이 필요해지면
 /// Project Settings > Input Map에 move_forward/back/left/right 액션을 만들고
 /// Input.IsActionPressed(...)로 교체할 것.
+///
+/// ESC로 마우스 캡처를 푸는 것은 PauseMenu.cs(Autoload)가 전역으로 담당 — 여기서는
+/// SettingsManager의 마우스 감도 배율만 반영한다.
 /// </summary>
 public partial class FpsController : CharacterBody3D
 {
@@ -20,28 +24,29 @@ public partial class FpsController : CharacterBody3D
     /// <summary>PlayerCombat이 레이캐스트 원점으로 참조.</summary>
     public Camera3D Camera { get; private set; } = null!;
 
+    private SettingsManager? _settings;
+    private float _sensitivityMultiplier = 1.0f;
+
     public override void _Ready()
     {
         Camera = GetNode<Camera3D>(CameraPath);
         Input.MouseMode = Input.MouseModeEnum.Captured;
+
+        _settings = GetNode<SettingsManager>("/root/SettingsManager");
+        _sensitivityMultiplier = _settings.MouseSensitivity;
+        _settings.SettingsChanged += () => _sensitivityMultiplier = _settings.MouseSensitivity;
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
         if (@event is InputEventMouseMotion motion && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            RotateY(-motion.Relative.X * MouseSensitivity);
-            Camera.RotateX(-motion.Relative.Y * MouseSensitivity);
+            float sensitivity = MouseSensitivity * _sensitivityMultiplier;
+            RotateY(-motion.Relative.X * sensitivity);
+            Camera.RotateX(-motion.Relative.Y * sensitivity);
             var rot = Camera.Rotation;
             rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
             Camera.Rotation = rot;
-        }
-
-        if (@event is InputEventKey { Keycode: Key.Escape, Pressed: true })
-        {
-            Input.MouseMode = Input.MouseMode == Input.MouseModeEnum.Captured
-                ? Input.MouseModeEnum.Visible
-                : Input.MouseModeEnum.Captured;
         }
     }
 
