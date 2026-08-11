@@ -46,11 +46,13 @@ public partial class PlayerCombat : Node
 
     /// <summary>눈금 하나 간격(secondsPerBeat / TickCount) 대비 비율(0~1) —
     /// 이보다 짧게 눌렀다 떼면 다음 눈금에 계산상 걸쳐 있어도 롱노트 시도로 안 치고
-    /// 그냥 단일 노트로 남긴다. 기본값 0.6은 "0.6칸 이상 꾹 눌러야 롱노트" 기획 —
+    /// 그냥 단일 노트로 남긴다. 기본값 0.7은 "0.7칸 이상 꾹 눌러야 롱노트" 기획 —
     /// 그 전까지는 전부 단일 노트 취급이고, 잔상(RhythmRing의 HeldElementId 폴링)도
     /// 같은 기준을 써서 이 문턱을 넘기 전엔 홀드 꼬리를 그리지 않는다(HeldElementId
-    /// 참고).</summary>
-    [Export(PropertyHint.Range, "0,1,0.01")] public double MinHoldRatio = 0.6;
+    /// 참고). 문턱 판정은 프레임 수가 아니라 _conductor.SongPositionSeconds(실제
+    /// 경과 시간)로 매 프레임 다시 계산하므로 프레임레이트가 달라져도 판정 범위가
+    /// 그대로 유지된다.</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")] public double MinHoldRatio = 0.7;
 
     /// <summary>클릭 판정이 나올 때마다 발신 — Reticle/RhythmRing이 구독.</summary>
     [Signal]
@@ -399,8 +401,9 @@ public partial class PlayerCombat : Node
     /// <summary>FireAura와 같은 방식으로 플레이어 몸에 자식으로 붙인다 — 씬 트리를
     /// 통해 위치뿐 아니라 회전(마우스 시점으로 도는 Y축)까지 그대로 따라가므로,
     /// 별도 자전 로직 없이 "플레이어가 고개를 돌리면 레이저도 같이 돈다"가 공짜로
-    /// 성립한다. 그게 곧 이 스킬의 "회전 가능" — 시전 후 조준을 돌리면 정면~후면
-    /// (Z축)으로 긴 막대가 그 방향을 따라 휩쓴다.</summary>
+    /// 성립한다. 그게 곧 이 스킬의 "회전 가능" — 시전 후 조준을 돌리면 정면(-Z)
+    /// 방향으로만 긴 막대가 그 방향을 따라 휩쓴다(fire_laser.tscn 참고, 끝단에
+    /// 사거리를 보여주는 마커가 달려 있다).</summary>
     private void SpawnFireLaser()
     {
         if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
