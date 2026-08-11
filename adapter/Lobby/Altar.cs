@@ -57,16 +57,13 @@ public partial class Altar : Area3D, IAltar
 
         if (Element is not null)
         {
-            if (click == ClickInput.Left)
-            {
-                gameManager.SetLeftElement(Element.Id);
-                GD.Print($"[Altar] 왼손 <- {Element.DisplayName}");
-            }
-            else
-            {
-                gameManager.SetRightElement(Element.Id);
-                GD.Print($"[Altar] 오른손 <- {Element.DisplayName}");
-            }
+            bool assigned = click == ClickInput.Left
+                ? gameManager.SetLeftElement(Element.Id)
+                : gameManager.SetRightElement(Element.Id);
+            string assignHand = click == ClickInput.Left ? "왼손" : "오른손";
+            GD.Print(assigned
+                ? $"[Altar] {assignHand} <- {Element.DisplayName}"
+                : $"[Altar] {assignHand} 할당 실패 — 반대쪽 손에 이미 {Element.DisplayName}이(가) 장착되어 있습니다.");
             return;
         }
 

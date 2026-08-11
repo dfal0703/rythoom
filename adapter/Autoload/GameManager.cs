@@ -31,7 +31,9 @@ public partial class GameManager : Node
 
     public GameFlowState CurrentState { get; private set; } = GameFlowState.Title;
 
-    /// <summary>로비에서 선택한 원소 ID. Left/Right 클릭에 각각 매핑됨.</summary>
+    /// <summary>로비에서 선택한 원소 ID. Left/Right 클릭에 각각 매핑됨. 양손에 같은
+    /// 원소를 동시에 들 수 없다 — SetLeftElement/SetRightElement가 반대쪽 손과
+    /// 겹치면 거부한다.</summary>
     public string? LeftElementId { get; private set; }
     public string? RightElementId { get; private set; }
 
@@ -77,17 +79,25 @@ public partial class GameManager : Node
         SetRightElement(rightElementId);
     }
 
-    /// <summary>제단에서 한쪽 손만 갱신할 때 사용 (다른 쪽 손은 유지).</summary>
-    public void SetLeftElement(string elementId)
+    /// <summary>제단에서 한쪽 손만 갱신할 때 사용(다른 쪽 손은 유지). 반대쪽 손이 이미
+    /// 같은 원소면 거부하고 false를 반환 — 양손에 같은 원소를 동시에 들 수 없다.</summary>
+    public bool SetLeftElement(string elementId)
     {
+        if (RightElementId == elementId)
+            return false;
         LeftElementId = elementId;
         EmitSignal(SignalName.LeftElementChanged, elementId);
+        return true;
     }
 
-    public void SetRightElement(string elementId)
+    /// <summary>반대쪽 손이 이미 같은 원소면 거부하고 false를 반환.</summary>
+    public bool SetRightElement(string elementId)
     {
+        if (LeftElementId == elementId)
+            return false;
         RightElementId = elementId;
         EmitSignal(SignalName.RightElementChanged, elementId);
+        return true;
     }
 
     /// <summary>빈 제단에서 왼손 원소를 해제. 오른손마저 비어있으면(원소를 하나도 안

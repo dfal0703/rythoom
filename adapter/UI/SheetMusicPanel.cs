@@ -109,6 +109,9 @@ public partial class SheetMusicPanel : Control
         for (int i = 0; i < corners.Length; i++)
             DrawLine(corners[i], corners[(i + 1) % corners.Length], BorderColor, 1.5f);
 
+        if (sheet is not null)
+            DrawHoldConnectors(corners, sheet);
+
         // 꼭짓점 = 정박(0/1/2/3) = Beats의 짝수 인덱스.
         for (int i = 0; i < corners.Length; i++)
             DrawTick(corners[i], sheet?.Beats[i * SheetMusic.TicksPerBeat], NodeRadius);
@@ -121,11 +124,36 @@ public partial class SheetMusicPanel : Control
         }
     }
 
-    private void DrawTick(Vector2 position, string? beat, float radius)
+    /// <summary>롱노트(HoldStart→Hold→...→HoldEnd)는 눈금 점만으로는 단일 노트
+    /// 여러 개와 구분이 안 되므로, 이어지는 두 눈금 사이를 두꺼운 선으로 연결해서
+    /// "하나로 이어진 노트"라는 걸 보여준다.</summary>
+    private void DrawHoldConnectors(Vector2[] corners, SheetMusic sheet)
+    {
+        for (int i = 0; i < SheetMusic.TickCount - 1; i++)
+        {
+            if (sheet.Beats[i] is not { Kind: NoteKind.HoldStart or NoteKind.Hold } from)
+                continue;
+            if (sheet.Beats[i + 1] is not { } to || to.ElementId != from.ElementId)
+                continue;
+            if (to.Kind is not (NoteKind.Hold or NoteKind.HoldEnd))
+                continue;
+
+            DrawLine(PositionForIndex(corners, i), PositionForIndex(corners, i + 1), ElementColor.For(from.ElementId), NodeRadius);
+        }
+    }
+
+    /// <summary>Beats 인덱스(0~7) 하나를 다이아몬드 위 좌표로. 짝수는 꼭짓점(정박),
+    /// 홀수는 변 중점(엇박) — DrawSlotDiamond가 따로 도는 두 루프와 같은 매핑.</summary>
+    private static Vector2 PositionForIndex(Vector2[] corners, int index) =>
+        index % SheetMusic.TicksPerBeat == 0
+            ? corners[index / SheetMusic.TicksPerBeat]
+            : DiamondGeometry.EdgeMidpoint(corners, index / SheetMusic.TicksPerBeat);
+
+    private void DrawTick(Vector2 position, BeatNote? beat, float radius)
     {
         if (beat is null)
             DrawArc(position, radius, 0f, Mathf.Tau, 16, EmptyBeatColor, 1.5f);
         else
-            DrawCircle(position, radius, ElementColor.For(beat));
+            DrawCircle(position, radius, ElementColor.For(beat.ElementId));
     }
 }

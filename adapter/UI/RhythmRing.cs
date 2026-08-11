@@ -45,6 +45,12 @@ public partial class RhythmRing : Control
     private Conductor _conductor = null!;
     private PlayerCombat _combat = null!;
     private readonly List<(float LabelPosition, Color Color)> _trail = new();
+
+    /// <summary>끝난(뗐거나 강제 종료된) 롱노트의 시작~끝 구간. 누르는 동안의 잔상은
+    /// _Draw()에서 PlayerCombat.HeldElementId를 폴링해 매 프레임 다시 그리지만,
+    /// 뗀 뒤에는 그 방법으로 더 이상 그릴 수 없으므로 — 뗀 순간의 구간을 여기 얼려서
+    /// 담아두고 마디가 끝날 때까지(_trail과 같은 시점) 계속 그려준다.</summary>
+    private readonly List<(float From, float To, Color Color)> _holdTrails = new();
     private float _flashAlpha;
     private Color _flashColor;
     private Tween? _flashTween;
@@ -57,6 +63,7 @@ public partial class RhythmRing : Control
         _combat.JudgmentMade += OnJudgmentMade;
         _combat.ComboMatched += OnComboMatched;
         _combat.ComboFailed += OnComboFailed;
+        _combat.HoldNoteEnded += OnHoldNoteEnded;
         _conductor.MeasureTail += OnMeasureTail;
     }
 
@@ -65,12 +72,18 @@ public partial class RhythmRing : Control
         _combat.JudgmentMade -= OnJudgmentMade;
         _combat.ComboMatched -= OnComboMatched;
         _combat.ComboFailed -= OnComboFailed;
+        _combat.HoldNoteEnded -= OnHoldNoteEnded;
         _conductor.MeasureTail -= OnMeasureTail;
     }
 
     private void OnJudgmentMade(string elementId, string grade)
     {
         _trail.Add((LabelPosition(), ElementColor.For(elementId)));
+    }
+
+    private void OnHoldNoteEnded(string elementId, double startLabel, double endLabel, string grade)
+    {
+        _holdTrails.Add(((float)startLabel, (float)endLabel, ElementColor.For(elementId)));
     }
 
     private void OnComboMatched(string skillId) => Flash(ComboSuccessColor);
@@ -92,7 +105,11 @@ public partial class RhythmRing : Control
         QueueRedraw();
     }
 
-    private void OnMeasureTail() => _trail.Clear();
+    private void OnMeasureTail()
+    {
+        _trail.Clear();
+        _holdTrails.Clear();
+    }
 
     public override void _Process(double delta)
     {
@@ -128,8 +145,35 @@ public partial class RhythmRing : Control
         foreach (var (labelPosition, color) in _trail)
             DrawCircle(PositionOnPerimeter(corners, labelPosition), TrailRadius, color);
 
+        // 이미 끝난(뗀) 롱노트 — 시작~끝 구간을 얼려서 마디가 끝날 때까지 계속 표시.
+        foreach (var (from, to, color) in _holdTrails)
+            DrawHoldTrail(corners, from, to, color);
+
+        // 지금 누르고 있는 롱노트 — 매 프레임 지금 위치까지 다시 그려서 살아있게.
+        if (_combat.HeldElementId is { } heldElementId)
+            DrawHoldTrail(corners, (float)_combat.HeldStartLabel, (float)LabelPosition(), ElementColor.For(heldElementId));
+
         Vector2 markerPos = PositionOnPerimeter(corners, (float)LabelPosition());
         DrawCircle(markerPos, MarkerRadius, MarkerColor);
+    }
+
+    /// <summary>롱노트를 누르고 있는 동안 링 둘레를 따라 시작 지점부터 지금 마커
+    /// 위치까지 두꺼운 선으로 이어 그린다 — 누르고 있는 시간만큼 잔상이 길게
+    /// 남아서, 얼마나 오래 붙잡고 있었는지(그리고 놓지 않고 있다는 것 자체)를
+    /// 한눈에 보여준다. _trail의 점 잔상과 달리 매 프레임 지금 위치까지 다시 그림.</summary>
+    private void DrawHoldTrail(Vector2[] corners, float fromLabel, float toLabel, Color color)
+    {
+        float from = Mathf.PosMod(fromLabel, corners.Length);
+        float to = toLabel < from ? toLabel + corners.Length : toLabel; // 마디 경계를 넘나드는 홀드도 앞 방향으로
+
+        const int steps = 24;
+        Vector2 prev = PositionOnPerimeter(corners, from);
+        for (int i = 1; i <= steps; i++)
+        {
+            Vector2 point = PositionOnPerimeter(corners, from + (to - from) * i / steps);
+            DrawLine(prev, point, color, TrailRadius * 2f);
+            prev = point;
+        }
     }
 
     private float LabelPosition() => (float)_conductor.GetMeasureLabel();

@@ -10,7 +10,7 @@ namespace Rythoom.Core.Combat;
 /// </summary>
 public static class SheetMusicMatcher
 {
-    public static SheetMusic? Match(SheetMusicPreset? preset, IReadOnlyList<string?> recordedBeats)
+    public static SheetMusic? Match(SheetMusicPreset? preset, IReadOnlyList<BeatNote?> recordedBeats)
     {
         if (preset is null)
             return null;
@@ -26,7 +26,7 @@ public static class SheetMusicMatcher
         return null;
     }
 
-    private static bool BeatsEqual(IReadOnlyList<string?> a, IReadOnlyList<string?> b)
+    private static bool BeatsEqual(IReadOnlyList<BeatNote?> a, IReadOnlyList<BeatNote?> b)
     {
         if (a.Count != b.Count)
             return false;

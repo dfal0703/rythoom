@@ -35,6 +35,7 @@ public partial class PlayerCombat : Node
     [Export] public PackedScene? ProjectileScene;
     [Export] public PackedScene? FireTornadoScene;
     [Export] public PackedScene? FireAuraScene;
+    [Export] public PackedScene? FireLaserScene;
     [Export] public float MuzzleOffset = 0.8f;
     [Export] public float FireTornadoMaxRange = 50f;
     /// <summary>눈금 간 최대 도달 가능 오차(secondsPerBeat / 16) 대비 비율(0~1).
@@ -42,6 +43,14 @@ public partial class PlayerCombat : Node
     [Export(PropertyHint.Range, "0,1,0.01")] public double PerfectToleranceRatio = 0.35;
     [Export(PropertyHint.Range, "0,1,0.01")] public double GreatToleranceRatio = 0.60;
     [Export(PropertyHint.Range, "0,1,0.01")] public double GoodToleranceRatio = 0.90;
+
+    /// <summary>눈금 하나 간격(secondsPerBeat / TickCount) 대비 비율(0~1) —
+    /// 이보다 짧게 눌렀다 떼면 다음 눈금에 계산상 걸쳐 있어도 롱노트 시도로 안 치고
+    /// 그냥 단일 노트로 남긴다. 기본값 0.6은 "0.6칸 이상 꾹 눌러야 롱노트" 기획 —
+    /// 그 전까지는 전부 단일 노트 취급이고, 잔상(RhythmRing의 HeldElementId 폴링)도
+    /// 같은 기준을 써서 이 문턱을 넘기 전엔 홀드 꼬리를 그리지 않는다(HeldElementId
+    /// 참고).</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")] public double MinHoldRatio = 0.6;
 
     /// <summary>클릭 판정이 나올 때마다 발신 — Reticle/RhythmRing이 구독.</summary>
     [Signal]
@@ -57,6 +66,13 @@ public partial class PlayerCombat : Node
     [Signal]
     public delegate void ComboFailedEventHandler();
 
+    /// <summary>롱노트가 끝날 때마다(뗐거나, 마디/충돌로 강제 종료됐거나) 발신 —
+    /// RhythmRing이 구독해서 방금 그 홀드의 잔상(시작~끝 구간)을 마디가 끝날 때까지
+    /// 화면에 남겨둔다. 단일 노트(다음 눈금을 못 넘긴 짧은 탭)는 대상이 아님 —
+    /// 그건 JudgmentMade의 점 잔상으로 이미 표시됨.</summary>
+    [Signal]
+    public delegate void HoldNoteEndedEventHandler(string elementId, double startLabel, double endLabel, string grade);
+
     private Conductor _conductor = null!;
     private InputBuffer _inputBuffer = null!;
     private GameManager _gameManager = null!;
@@ -64,19 +80,72 @@ public partial class PlayerCombat : Node
     private PackedScene _projectileScene = null!;
     private PackedScene _fireTornadoScene = null!;
     private PackedScene _fireAuraScene = null!;
+    private PackedScene _fireLaserScene = null!;
 
-    /// <summary>이번 마디의 8개 눈금(0, 0.5, 1, ... 3.5)에 입력된 원소. 마디가 끝날
-    /// 때마다(MeasureTail) 전부 비운다.</summary>
-    private readonly string?[] _measureInputs = new string?[SheetMusic.TickCount];
+    /// <summary>이번 마디의 8개 눈금(0, 0.5, 1, ... 3.5)에 입력된 원소/노트 종류.
+    /// 마디가 끝날 때마다(MeasureTail) 전부 비운다.</summary>
+    private readonly BeatNote?[] _measureInputs = new BeatNote?[SheetMusic.TickCount];
 
     /// <summary>같은 인덱스의 _measureInputs가 기록될 때, 그 입력이 이상적인 눈금
-    /// 위치에서 몇 초 벗어나 있었는지(부호 있음). 판정 정확도 디버그 로그용.</summary>
+    /// 위치에서 몇 초 벗어나 있었는지(부호 있음). 판정 정확도 디버그 로그용. 롱노트
+    /// 중간에 자동으로 채워지는 Hold 눈금은 실제 클릭이 아니라서 오프셋이 없다
+    /// (null로 남음).</summary>
     private readonly double?[] _measureOffsets = new double?[SheetMusic.TickCount];
 
     /// <summary>이번 마디에 각 눈금이 이미 한 번 판정을 받았는지. 마구 클릭해서 같은
     /// 눈금을 여러 번 노려보는 걸 막기 위해 — 한 눈금당 딱 한 번(Miss든 아니든)만
-    /// 채점하고, 그 뒤 같은 눈금을 향한 클릭은 전부 무시한다.</summary>
+    /// 채점하고, 그 뒤 같은 눈금을 향한 클릭은 전부 무시한다. 롱노트가 자동으로
+    /// 채우는 눈금도 마찬가지로 한 번 채워지면 다시 안 건드림.</summary>
     private readonly bool[] _slotClaimed = new bool[SheetMusic.TickCount];
+
+    /// <summary>지금 누르고 있는(아직 안 뗀) 노트의 원소 ID — 없으면 null. 롱노트인지
+    /// 아닌지는 여기서 미리 정하지 않는다 — 놓는 순간(EndHoldIfInProgress)에 실제로
+    /// 얼마나 오래 눌렀는지(_heldPressSeconds)를 보고서야 판가름한다. RhythmRing이
+    /// 폴링해서 누르는 동안의 잔상(꼬리)을 그리는 데도 쓴다
+    /// (HeldElementId/HeldStartLabel) — 결과적으로 단일 노트였더라도 누르는 그 짧은
+    /// 순간엔 잔상이 살짝 따라다니는데, 실제로는 한두 프레임뿐이라 눈에 띄지 않는다.</summary>
+    private string? _heldElementId;
+
+    /// <summary>_heldElementId가 눌린 눈금 인덱스 — 롱노트로 확정되면 여기서부터
+    /// 눈금을 채워나간다(판정용, 이산적인 슬롯 인덱스).</summary>
+    private int _heldStartSlot;
+
+    /// <summary>_heldElementId가 눌린 순간의 실제(반올림 안 된) 라벨 — 판정에 쓰는
+    /// _heldStartSlot(이상적 눈금 위치로 반올림된 값)과는 다르다. RhythmRing이
+    /// JudgmentMade로 찍는 단일 노트 점도 정확히 이 값(그 순간의 라벨)을 쓰므로,
+    /// 롱노트 잔상의 시작점을 이 값으로 맞춰야 그 점과 잔상이 끊김 없이 이어져
+    /// 보인다 — _heldStartSlot을 썼으면 실제 클릭이 정박에서 살짝 벗어난 만큼
+    /// 점과 잔상 시작이 어긋나 보였을 것.</summary>
+    private double _heldPressLabel;
+
+    /// <summary>_heldElementId가 눌린 시점의 Conductor 곡 재생 위치(초) — 놓는
+    /// 시점에서 이 값과의 차이로 "실제로 얼마나 오래 눌렀는지"(MinHoldRatio 비교
+    /// 기준)를 잰다. 눈금 인덱스가 아니라 실제 시간을 쓰는 이유: 눈금 경계를
+    /// 기준으로 하면(이전 구현) 경계 바로 앞뒤의 아주 짧은 탭도 계산상 다음 눈금에
+    /// "닿아서" 롱노트로 오판되기 쉬웠다.</summary>
+    private double _heldPressSeconds;
+
+    /// <summary>눈금 하나의 실제 시간 간격(초) — 8개 눈금(TickCount)이 정확히
+    /// SecondsPerBeat 하나를 나눠 쓰므로 SecondsPerBeat / TickCount.</summary>
+    private double TickIntervalSeconds => _conductor.SecondsPerBeat / SheetMusic.TickCount;
+
+    /// <summary>지금 누르고 있는 노트가 MinHoldRatio 문턱을 이미 넘겨서 "롱노트로
+    /// 취급해도 되는" 상태인지. 문턱을 넘기 전에는 겉으로(HeldElementId) 전혀
+    /// 드러내지 않는다 — 판정 규칙과 잔상 표시가 항상 같은 기준을 쓰게 하기 위해.</summary>
+    private bool IsPastMinHoldThreshold =>
+        _heldElementId is not null &&
+        _conductor.SongPositionSeconds - _heldPressSeconds >= TickIntervalSeconds * MinHoldRatio;
+
+    /// <summary>지금 누르고 있는 노트가 MinHoldRatio 문턱을 넘겨 롱노트로 취급되는
+    /// 중이면 그 원소 ID, 아니면(아직 안 눌렀거나 문턱 전이거나) null. RhythmRing이
+    /// 이 값으로 홀드 잔상을 그리므로, 문턱 전엔 잔상도 안 나타난다 — "0.6칸 전엔
+    /// 전부 단일 노트"라는 규칙을 판정과 시각 표시가 똑같이 따른다.</summary>
+    public string? HeldElementId => IsPastMinHoldThreshold ? _heldElementId : null;
+
+    /// <summary>지금 누르고 있는 롱노트가 실제로 눌린 순간의 라벨(반올림 안 함) —
+    /// HeldElementId가 null이 아닐 때만 의미 있음. JudgmentMade 점과 같은 기준(그
+    /// 순간의 실제 라벨)이라 잔상이 그 점에서 끊김 없이 이어져 그려진다.</summary>
+    public double HeldStartLabel => _heldPressLabel;
 
     public override void _Ready()
     {
@@ -87,8 +156,10 @@ public partial class PlayerCombat : Node
         _projectileScene = ProjectileScene ?? GD.Load<PackedScene>("res://scenes/projectile.tscn");
         _fireTornadoScene = FireTornadoScene ?? GD.Load<PackedScene>("res://scenes/fire_tornado.tscn");
         _fireAuraScene = FireAuraScene ?? GD.Load<PackedScene>("res://scenes/fire_aura.tscn");
+        _fireLaserScene = FireLaserScene ?? GD.Load<PackedScene>("res://scenes/fire_laser.tscn");
 
         _inputBuffer.ElementInput += OnElementInput;
+        _inputBuffer.ElementReleased += OnElementReleased;
         _conductor.MeasureTail += OnMeasureTail;
     }
 
@@ -99,13 +170,17 @@ public partial class PlayerCombat : Node
         // 클릭 때 죽은 카메라를 참조하려고 해서 예외를 던지고, 그 뒤에 등록된(현재
         // 씬의) 핸들러까지 통째로 실행이 끊긴다.
         _inputBuffer.ElementInput -= OnElementInput;
+        _inputBuffer.ElementReleased -= OnElementReleased;
         _conductor.MeasureTail -= OnMeasureTail;
     }
+
+    private int SlotForLabel(double measureLabel) =>
+        Mathf.RoundToInt((float)measureLabel * SheetMusic.TicksPerBeat) % _measureInputs.Length;
 
     private void OnElementInput(string elementId)
     {
         double measureLabel = _conductor.GetMeasureLabel();
-        int slot = Mathf.RoundToInt((float)measureLabel * SheetMusic.TicksPerBeat) % _measureInputs.Length;
+        int slot = SlotForLabel(measureLabel);
 
         if (_slotClaimed[slot])
             return; // 이 눈금은 이번 마디에 이미 판정 끝 — 마구 클릭으로 다시 노려도 소용없음
@@ -121,12 +196,88 @@ public partial class PlayerCombat : Node
         if (grade == InputGrade.Miss)
             return;
 
-        _measureInputs[slot] = elementId;
+        _measureInputs[slot] = new BeatNote(elementId, NoteKind.Single);
         _measureOffsets[slot] = offsetSeconds;
+
+        // 일단 Single로 기록해두고 "누르고 있는 중" 상태로 표시 — 얼마나 오래
+        // 누르고 있다 떼는지는 EndHoldIfInProgress(놓는 순간)에서 판가름한다.
+        _heldElementId = elementId;
+        _heldStartSlot = slot;
+        _heldPressLabel = measureLabel;
+        _heldPressSeconds = _conductor.SongPositionSeconds;
 
         bool isOnBeat = slot % SheetMusic.TicksPerBeat == 0; // 정박(0/1/2/3)만. 나머지는 엇박(.5), 콤보 전용.
         if (isOnBeat && grade is InputGrade.Perfect or InputGrade.Great)
             FireProjectile(elementId);
+    }
+
+    private void OnElementReleased(string elementId)
+    {
+        if (_heldElementId != elementId)
+            return; // 지금 진행 중인 롱노트와 다른 손을 뗀 거면 무관
+
+        EndHoldIfInProgress(_conductor.GetMeasureLabel());
+    }
+
+    /// <summary>누르고 있던 노트를 놓는(또는 강제로 끊는) 시점에 딱 한 번 불러서
+    /// 롱노트였는지 아닌지를 여기서 판가름한다 — 눈금 경계를 넘었는지가 아니라,
+    /// 실제로 얼마나 오래(초) 눌렀는지가 기준이다.
+    ///
+    /// 1) MinHoldRatio(눈금 간격 대비 비율)보다 짧게 눌렀다 뗐으면 롱노트 시도로도
+    ///    안 치고 그냥 단일 노트로 남긴다 — 이게 "단일 노트가 실수로 롱노트로
+    ///    판정되는" 걸 막는 지점.
+    /// 2) 그보다 오래 눌렀으면, 놓은 시점의 눈금(SlotForLabel)까지 시작 눈금
+    ///    다음부터 전부 Hold로 채워서 롱노트로 확정한다. 이미 다른 입력이 있는
+    ///    눈금을 만나면 거기서 멈춘다.
+    /// 3) 마지막으로 채운 눈금은 "그 눈금의 이상적 위치에서 몇 초 벗어나서
+    ///    놨는지"로 채점(단일 노트의 누른 시점 판정과 같은 SlotTimingWindow, 단
+    ///    완전히 별도의 ms 값)한다. Miss면 HoldEnd로 승격하지 않고 Hold인 채로
+    ///    남겨서 악보가 기대하는 HoldEnd와 어긋나 매치가 자연히 실패하게 한다.</summary>
+    private void EndHoldIfInProgress(double releaseLabel)
+    {
+        if (_heldElementId is null)
+            return;
+
+        int endSlot = SlotForLabel(releaseLabel);
+
+        int lastFilled = _heldStartSlot;
+        if (IsPastMinHoldThreshold)
+        {
+            for (int i = _heldStartSlot + 1; i <= endSlot; i++)
+            {
+                if (_slotClaimed[i])
+                    break; // 이미 다른 입력이 있는 눈금 — 여기서 롱노트를 멈춘다.
+                _slotClaimed[i] = true;
+                _measureInputs[i] = new BeatNote(_heldElementId, NoteKind.Hold);
+                lastFilled = i;
+            }
+        }
+
+        if (lastFilled == _heldStartSlot)
+        {
+            // 짧게 눌렀다 뗐거나(MinHoldRatio 미달), 다음 눈금이 이미 막혀 있었다 —
+            // 어느 쪽이든 롱노트가 아니라 시작 눈금의 단일 노트 판정 그대로 남긴다.
+            _heldElementId = null;
+            return;
+        }
+
+        if (_measureInputs[_heldStartSlot] is { Kind: NoteKind.Single } startNote)
+            _measureInputs[_heldStartSlot] = startNote with { Kind = NoteKind.HoldStart };
+
+        double offsetSeconds = LabelOffsetSeconds(releaseLabel, lastFilled);
+        var timingWindow = SlotTimingWindow.FromBeatRatios(
+            _conductor.SecondsPerBeat, SheetMusic.TickCount,
+            PerfectToleranceRatio, GreatToleranceRatio, GoodToleranceRatio);
+        var grade = timingWindow.Grade(offsetSeconds);
+        _measureOffsets[lastFilled] = offsetSeconds;
+
+        if (_measureInputs[lastFilled] is { Kind: NoteKind.Hold } lastNote && grade != InputGrade.Miss)
+            _measureInputs[lastFilled] = lastNote with { Kind = NoteKind.HoldEnd };
+
+        // 잔상 시작점은 이상적 눈금이 아니라 실제로 눌린 라벨(_heldPressLabel) —
+        // JudgmentMade가 찍은 단일 노트 점과 정확히 같은 자리라 끊김 없이 이어진다.
+        EmitSignal(SignalName.HoldNoteEnded, _heldElementId!, _heldPressLabel, releaseLabel, grade.ToString());
+        _heldElementId = null;
     }
 
     /// <summary>실제 입력 라벨이 slot의 이상적 라벨(slot/2)에서 몇 초 벗어났는지.
@@ -142,6 +293,12 @@ public partial class PlayerCombat : Node
 
     private void OnMeasureTail()
     {
+        // 마디가 끝나는데 아직 뭔가 누르고 있으면(뗄 새 없이 마디 경계를 맞은 경우)
+        // 지금 이 순간을 놓은 시점으로 간주해 판정하고 홀드 상태를 정리한다 — 다음
+        // 마디로 새어나가지 않도록. EndHoldIfInProgress 자체가 _heldElementId null
+        // 체크를 하므로 여기선 그냥 호출만 하면 된다.
+        EndHoldIfInProgress(_conductor.GetMeasureLabel());
+
         var preset = SheetMusicLibrary.Find(_gameManager.LeftElementId, _gameManager.RightElementId);
         var matched = SheetMusicMatcher.Match(preset, _measureInputs);
         if (matched is not null)
@@ -166,11 +323,11 @@ public partial class PlayerCombat : Node
         string details = "";
         for (int i = 0; i < SheetMusic.TickCount; i++)
         {
-            if (sheet.Beats[i] is null)
+            if (sheet.Beats[i] is not { } note)
                 continue;
             double label = i / (double)SheetMusic.TicksPerBeat;
             double ms = (_measureOffsets[i] ?? 0.0) * 1000.0;
-            details += $" | 박자{label}({sheet.Beats[i]}): {ms:+0.0;-0.0;0.0}ms";
+            details += $" | 박자{label}({note.ElementId}/{note.Kind}): {ms:+0.0;-0.0;0.0}ms";
         }
         GD.Print($"[PlayerCombat] '{sheet.SkillId}' 판정 정확도{details}");
     }
@@ -184,6 +341,9 @@ public partial class PlayerCombat : Node
                 break;
             case "fire_aura":
                 SpawnFireAura();
+                break;
+            case "fire_laser":
+                SpawnFireLaser();
                 break;
         }
     }
@@ -234,6 +394,26 @@ public partial class PlayerCombat : Node
         aura.Position = Vector3.Zero;
 
         GD.Print("[PlayerCombat] 불꽃 오라 발동!");
+    }
+
+    /// <summary>FireAura와 같은 방식으로 플레이어 몸에 자식으로 붙인다 — 씬 트리를
+    /// 통해 위치뿐 아니라 회전(마우스 시점으로 도는 Y축)까지 그대로 따라가므로,
+    /// 별도 자전 로직 없이 "플레이어가 고개를 돌리면 레이저도 같이 돈다"가 공짜로
+    /// 성립한다. 그게 곧 이 스킬의 "회전 가능" — 시전 후 조준을 돌리면 정면~후면
+    /// (Z축)으로 긴 막대가 그 방향을 따라 휩쓴다.</summary>
+    private void SpawnFireLaser()
+    {
+        if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
+            return;
+
+        double tickDamage = DamageCalculator.DualElementDamage(fire, wind);
+
+        var laser = _fireLaserScene.Instantiate<FireLaser>();
+        laser.Configure(tickDamage, "fire");
+        _controller.AddChild(laser);
+        laser.Position = Vector3.Zero;
+
+        GD.Print("[PlayerCombat] 불 레이저 발동!");
     }
 
     private void FireProjectile(string elementId)

@@ -4,9 +4,15 @@ using Rythoom.Core.Rhythm;
 namespace Rythoom.Adapter.Autoload;
 
 /// <summary>
-/// Autoload 싱글톤. Godot 오디오 시계를 읽어 ConductorCore(순수 로직)에 넘긴다.
-/// _Process(delta) 누적 방식은 드리프트가 생기므로 절대 쓰지 않고, 매 프레임
-/// AudioServer 기준 재생 위치를 새로 읽는다.
+/// Autoload 싱글톤. 배경음악 유무와 무관하게 리듬이 스스로 계속 도는 시계 —
+/// Time.GetTicksUsec()(엔진 절대 시계, Play() 시점 기준 경과 시간)를 매 프레임 새로
+/// 읽어 ConductorCore(순수 로직)에 넘긴다. _Process(delta) 누적 방식은 프레임마다
+/// 드리프트가 쌓이므로 쓰지 않고, 매번 절대 경과 시간을 다시 계산한다.
+///
+/// 예전엔 AudioStreamPlayer의 실제 재생 위치(AudioServer 기준)로 동기화했는데, 곡이
+/// 미할당이거나(TODO) 루프 없이 끝나버리면 재생 위치가 멈춰서 리듬 전체가 같이
+/// 멈추는 문제가 있었다. 지금은 오디오를 리듬의 "동기화 기준"이 아니라 있으면 같이
+/// 트는 부가 효과로만 다룬다 — MusicPlayer가 없거나 곡이 없어도 리듬은 계속 돈다.
 /// </summary>
 public partial class Conductor : Node
 {
@@ -20,12 +26,15 @@ public partial class Conductor : Node
     [Signal]
     public delegate void MeasureTailEventHandler();
 
+    /// <summary>있으면 Play()/Stop()에 맞춰 같이 재생/정지되는 배경음악. 없어도(null)
+    /// 리듬 진행 자체에는 영향 없음 — 순수 부가 효과.</summary>
     [Export] public AudioStreamPlayer? MusicPlayer;
     [Export] public double Bpm = 60.0;
 
     private ConductorCore _core = null!;
     private double _lastMeasureLabel;
     private bool _isPlaying;
+    private double _startSeconds;
 
     public double SongPositionSeconds { get; private set; }
 
@@ -34,15 +43,13 @@ public partial class Conductor : Node
         _core = new ConductorCore(Bpm);
     }
 
-    /// <summary>곡 시작. 다른 BPM으로 바꾸려면 SetBpm을 먼저 호출.</summary>
+    /// <summary>리듬 시작. 다른 BPM으로 바꾸려면 SetBpm을 먼저 호출. MusicPlayer가
+    /// 있으면 같이 재생하지만, 스트림이 없거나 재생에 실패해도 리듬은 무관하게 돈다.</summary>
     public void Play()
     {
-        if (MusicPlayer is null)
-        {
-            GD.PushError("Conductor.MusicPlayer가 설정되지 않았습니다.");
-            return;
-        }
-        MusicPlayer.Play();
+        MusicPlayer?.Play();
+        _startSeconds = NowSeconds();
+        _lastMeasureLabel = 0.0;
         _isPlaying = true;
     }
 
@@ -72,16 +79,16 @@ public partial class Conductor : Node
 
     public override void _PhysicsProcess(double delta)
     {
-        if (!_isPlaying || MusicPlayer is null)
+        if (!_isPlaying)
             return;
 
-        SongPositionSeconds = MusicPlayer.GetPlaybackPosition()
-            + AudioServer.GetTimeSinceLastMix()
-            - AudioServer.GetOutputLatency();
+        SongPositionSeconds = NowSeconds() - _startSeconds;
 
         double measureLabel = GetMeasureLabel();
         if (_lastMeasureLabel < MeasureTailLabel && measureLabel >= MeasureTailLabel)
             EmitSignal(SignalName.MeasureTail);
         _lastMeasureLabel = measureLabel;
     }
+
+    private static double NowSeconds() => Time.GetTicksUsec() / 1_000_000.0;
 }

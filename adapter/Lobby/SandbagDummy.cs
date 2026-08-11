@@ -41,6 +41,7 @@ public partial class SandbagDummy : StaticBody3D, IDamageable
     public void TakeDamage(double amount, string elementId)
     {
         GD.Print($"[Sandbag] {elementId} 피격 — {amount:F1} 데미지");
+        DamageNumberSpawner.Spawn(this, GlobalPosition + Vector3.Up * 1.3f, amount, elementId);
         PlayHitSquash();
     }
 

@@ -28,18 +28,10 @@ public partial class CombatSession : Node3D
         _conductor = GetNode<Conductor>("/root/Conductor");
         _conductor.SetBpm(gameManager.ComputeEffectiveBpm(FallbackBpm));
 
-        if (!HasNode(MusicPlayerPath) || GetNode(MusicPlayerPath) is not AudioStreamPlayer musicPlayer)
-        {
-            GD.PushWarning("[CombatSession] MusicPlayer 노드가 없어 리듬 타이밍이 비활성 상태입니다.");
-            return;
-        }
-
-        _conductor.MusicPlayer = musicPlayer;
-        if (musicPlayer.Stream is null)
-        {
-            GD.Print("[CombatSession] TODO: 배틀 음악 트랙 미할당 — BPM만 설정되고 Conductor는 대기 상태.");
-            return;
-        }
+        if (HasNode(MusicPlayerPath) && GetNode(MusicPlayerPath) is AudioStreamPlayer musicPlayer && musicPlayer.Stream is not null)
+            _conductor.MusicPlayer = musicPlayer;
+        else
+            GD.Print("[CombatSession] TODO: 배틀 음악 트랙 미할당 — 오디오 없이 리듬만 자체 진행됩니다.");
 
         _conductor.Play();
     }
