@@ -18,6 +18,10 @@ public partial class TitleScreen : Control
     public override void _Ready()
     {
         GetNode<GameManager>("/root/GameManager").TransitionTo(GameFlowState.Title);
+        // 인게임(ESC로 일시정지 후 타이틀로 나가기)에서 넘어올 때 PauseMenu.Close()가
+        // 마우스를 Captured로 되돌려놓은 채라, 여기서 다시 Visible로 풀어주지 않으면
+        // 타이틀 화면에서 커서가 잠긴 채로 남는 버그가 있었다.
+        Input.MouseMode = Input.MouseModeEnum.Visible;
 
         _buttonBox = GetNode<VBoxContainer>("ButtonBox");
         _optionsPanelScene = GD.Load<PackedScene>(OptionsPanelScenePath);

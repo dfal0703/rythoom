@@ -398,12 +398,21 @@ public partial class PlayerCombat : Node
         GD.Print("[PlayerCombat] 불꽃 오라 발동!");
     }
 
-    /// <summary>FireAura와 같은 방식으로 플레이어 몸에 자식으로 붙인다 — 씬 트리를
-    /// 통해 위치뿐 아니라 회전(마우스 시점으로 도는 Y축)까지 그대로 따라가므로,
-    /// 별도 자전 로직 없이 "플레이어가 고개를 돌리면 레이저도 같이 돈다"가 공짜로
-    /// 성립한다. 그게 곧 이 스킬의 "회전 가능" — 시전 후 조준을 돌리면 정면(-Z)
-    /// 방향으로만 긴 막대가 그 방향을 따라 휩쓴다(fire_laser.tscn 참고, 끝단에
-    /// 사거리를 보여주는 마커가 달려 있다).</summary>
+    /// <summary>몸(FpsController)이 아니라 카메라의 자식으로 붙인다 — 몸 회전은
+    /// 마우스 좌우(Y축)만 따라가지만, 카메라는 상하 회전(피치)까지 갖고 있어서
+    /// (FpsController.Camera.RotateX) 이렇게 붙여야 레이저가 조준선(크로스헤어)을
+    /// 그대로 따라 자유롭게(좌우뿐 아니라 위아래로도) 움직인다. 씬 트리를 통해
+    /// 위치/회전을 전부 상속받으므로 별도 자전 로직은 여전히 필요 없다 — 시전 후
+    /// 조준을 돌리면 정면(-Z) 방향으로 긴 막대가 그 방향을 그대로 따라 휩쓴다
+    /// (fire_laser.tscn 참고, 끝단에 사거리를 보여주는 마커가 달려 있다).
+    ///
+    /// LaserMuzzleOffset으로 카메라 정중앙 축에서 살짝 비켜서(HandOrbs의 오른손
+    /// 구체와 같은 자리, 총기 뷰모델처럼) 시작점을 둔다 — 위치·방향이 둘 다 카메라와
+    /// 정확히 일치하면(Vector3.Zero) 고개를 돌려도 화면상 위치가 안 변해서 화면에
+    /// 붙은 스티커처럼 보이는 문제가 있었다. 살짝 비켜두면 조준점(화면 중앙)으로
+    /// 수렴하는 대각선으로 보여서 원근감이 생긴다.</summary>
+    private static readonly Vector3 LaserMuzzleOffset = new(0.3f, -0.25f, 0f);
+
     private void SpawnFireLaser()
     {
         if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
@@ -413,8 +422,8 @@ public partial class PlayerCombat : Node
 
         var laser = _fireLaserScene.Instantiate<FireLaser>();
         laser.Configure(tickDamage, "fire");
-        _controller.AddChild(laser);
-        laser.Position = Vector3.Zero;
+        _controller.Camera.AddChild(laser);
+        laser.Position = LaserMuzzleOffset;
 
         GD.Print("[PlayerCombat] 불 레이저 발동!");
     }

@@ -28,6 +28,12 @@ size = Vector3(3, 3, 2)
 radius = 1.0
 height = 2.0
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_WallNS"]
+size = Vector3(30.4, 4, 0.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_WallEW"]
+size = Vector3(0.4, 4, 26.4)
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Portal"]
 transparency = 1
 shading_mode = 0
@@ -99,3 +105,27 @@ shape = SubResource("BoxShape3D_2")
 scale = Vector3(1.2, 1.5, 0.12)
 mesh = SubResource("SphereMesh_Portal")
 material_override = SubResource("StandardMaterial3D_Portal")
+
+[node name="WallNorth" type="StaticBody3D" parent="."]
+position = Vector3(0, 2, -18)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallNorth"]
+shape = SubResource("BoxShape3D_WallNS")
+
+[node name="WallSouth" type="StaticBody3D" parent="."]
+position = Vector3(0, 2, 8)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallSouth"]
+shape = SubResource("BoxShape3D_WallNS")
+
+[node name="WallWest" type="StaticBody3D" parent="."]
+position = Vector3(-15, 2, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallWest"]
+shape = SubResource("BoxShape3D_WallEW")
+
+[node name="WallEast" type="StaticBody3D" parent="."]
+position = Vector3(15, 2, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallEast"]
+shape = SubResource("BoxShape3D_WallEW")

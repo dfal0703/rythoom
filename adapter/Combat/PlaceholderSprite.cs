@@ -13,12 +13,17 @@ public static class PlaceholderSprite
 {
     private static Texture2D? _orbTexture;
     private static Texture2D? _blobTexture;
+    private static Texture2D? _squareTexture;
 
     /// <summary>제단 위에 떠 있는 원소 아이콘용 원형 텍스처.</summary>
     public static Texture2D OrbTexture => _orbTexture ??= BuildOrbTexture();
 
     /// <summary>샌드백 같은 캐릭터형 소품용 단순 실루엣 텍스처.</summary>
     public static Texture2D BlobTexture => _blobTexture ??= BuildBlobTexture();
+
+    /// <summary>적 placeholder용 단순 사각형 텍스처 — 실제 아트 나오기 전까지 자리만
+    /// 채우는 용도라 그냥 흰 사각형 하나로 퉁친다.</summary>
+    public static Texture2D SquareTexture => _squareTexture ??= BuildSquareTexture();
 
     private static Texture2D BuildOrbTexture(int size = 64)
     {
@@ -64,6 +69,13 @@ public static class PlaceholderSprite
                 image.SetPixel(x, y, inHead || inBody ? new Color(1, 1, 1, 1) : new Color(0, 0, 0, 0));
             }
         }
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    private static Texture2D BuildSquareTexture(int size = 32)
+    {
+        var image = Image.Create(size, size, false, Image.Format.Rgba8);
+        image.Fill(new Color(1, 1, 1, 1));
         return ImageTexture.CreateFromImage(image);
     }
 }

@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="EnemyResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://adapter/Resources/EnemyResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "basic"
+DisplayName = "기본 적"
+MaxHealth = 30.0
+MoveSpeed = 2.0

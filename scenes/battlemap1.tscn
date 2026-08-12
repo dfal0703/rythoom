@@ -3,6 +3,9 @@
 [ext_resource type="Script" path="res://adapter/Combat/CombatSession.cs" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2"]
 [ext_resource type="AudioStream" path="res://audio/placeholder_music.wav" id="3"]
+[ext_resource type="Script" path="res://adapter/Combat/EnemySpawner.cs" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="5"]
+[ext_resource type="Resource" path="res://resources/enemies/basic.tres" id="6"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_Base"]
 size = Vector3(14, 1, 10)
@@ -21,6 +24,21 @@ size = Vector3(2, 2, 2)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_Target"]
 size = Vector3(2, 2, 2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_WallSide10"]
+size = Vector3(0.4, 4, 10)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_FloorWallFar"]
+size = Vector3(14.4, 4, 0.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_FloorWallLip"]
+size = Vector3(5, 4, 0.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_FanSpoke"]
+size = Vector3(29.0674, 4, 0.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_FanArc"]
+size = Vector3(3.4538, 4, 0.4)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Grass"]
 albedo_color = Color(0.29, 0.5, 0.22, 1)
@@ -93,6 +111,163 @@ polygon = PackedVector2Array(-2.0, 1.6782, 2.0, 1.6782, 24.2669, 20.3624, 21.905
 material = SubResource("StandardMaterial3D_Grass")
 depth = 1.0
 use_collision = true
+
+[node name="Walls" type="Node3D" parent="."]
+
+[node name="FloorWallWest" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 2, 5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FloorWallWest"]
+shape = SubResource("BoxShape3D_WallSide10")
+
+[node name="FloorWallEast" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 2, 5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FloorWallEast"]
+shape = SubResource("BoxShape3D_WallSide10")
+
+[node name="FloorWallFar" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 10)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FloorWallFar"]
+shape = SubResource("BoxShape3D_FloorWallFar")
+
+[node name="FloorWallLipLeft" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 2, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FloorWallLipLeft"]
+shape = SubResource("BoxShape3D_FloorWallLip")
+
+[node name="FloorWallLipRight" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 2, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FloorWallLipRight"]
+shape = SubResource("BoxShape3D_FloorWallLip")
+
+[node name="CorridorWallWest" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 2, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/CorridorWallWest"]
+shape = SubResource("BoxShape3D_WallSide10")
+
+[node name="CorridorWallEast" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 2, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/CorridorWallEast"]
+shape = SubResource("BoxShape3D_WallSide10")
+
+[node name="FanWall1" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(0.766044, 0, 0.642789, 0, 1, 0, -0.642789, 0, 0.766044, 13.1334, 2.0, -19.3421)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall1"]
+shape = SubResource("BoxShape3D_FanSpoke")
+
+[node name="FanWall2" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.683594, 0, 0.729862, 0, 1, 0, -0.729862, 0, -0.683594, 23.0864, 2.0, -29.9446)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall2"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall3" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.758987, 0, 0.651106, 0, 1, 0, -0.651106, 0, -0.758987, 20.5952, 2.0, -32.3294)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall3"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall4" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.825358, 0, 0.564609, 0, 1, 0, -0.564609, 0, -0.825358, 17.8591, 2.0, -34.4289)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall4"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall5" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.881924, 0, 0.471392, 0, 1, 0, -0.471392, 0, -0.881924, 14.9108, 2.0, -36.2180)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall5"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall6" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.928005, 0, 0.372568, 0, 1, 0, -0.372568, 0, -0.928005, 11.7852, 2.0, -37.6754)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall6"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall7" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.963042, 0, 0.269352, 0, 1, 0, -0.269352, 0, -0.963042, 8.5195, 2.0, -38.7840)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall7"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall8" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.986644, 0, 0.162892, 0, 1, 0, -0.162892, 0, -0.986644, 5.1525, 2.0, -39.5304)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall8"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall9" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.998513, 0, 0.054519, 0, 1, 0, -0.054519, 0, -0.998513, 1.7244, 2.0, -39.9059)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall9"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall10" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.998513, 0, -0.054519, 0, 1, 0, 0.054519, 0, -0.998513, -1.7244, 2.0, -39.9059)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall10"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall11" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.986644, 0, -0.162892, 0, 1, 0, 0.162892, 0, -0.986644, -5.1525, 2.0, -39.5304)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall11"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall12" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.963042, 0, -0.269352, 0, 1, 0, 0.269352, 0, -0.963042, -8.5195, 2.0, -38.7840)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall12"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall13" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.928005, 0, -0.372568, 0, 1, 0, 0.372568, 0, -0.928005, -11.7852, 2.0, -37.6754)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall13"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall14" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.881924, 0, -0.471392, 0, 1, 0, 0.471392, 0, -0.881924, -14.9108, 2.0, -36.2180)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall14"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall15" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.825358, 0, -0.564609, 0, 1, 0, 0.564609, 0, -0.825358, -17.8591, 2.0, -34.4289)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall15"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall16" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.758987, 0, -0.651106, 0, 1, 0, 0.651106, 0, -0.758987, -20.5952, 2.0, -32.3294)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall16"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall17" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(-0.683594, 0, -0.729862, 0, 1, 0, 0.729862, 0, -0.683594, -23.0864, 2.0, -29.9446)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall17"]
+shape = SubResource("BoxShape3D_FanArc")
+
+[node name="FanWall18" type="StaticBody3D" parent="Walls"]
+transform = Transform3D(0.766044, 0, -0.642789, 0, 1, 0, 0.642789, 0, 0.766044, -13.1334, 2.0, -19.3421)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls/FanWall18"]
+shape = SubResource("BoxShape3D_FanSpoke")
+
+[node name="EnemySpawner" type="Node3D" parent="."]
+script = ExtResource("4")
+EnemyScene = ExtResource("5")
+EnemyDefinition = ExtResource("6")
 
 [node name="Player" parent="." unique_id=1887847025 instance=ExtResource("2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5493457, 1.5)

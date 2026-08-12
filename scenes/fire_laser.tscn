@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://adapter/Combat/FireLaser.cs" id="1"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_1"]
-size = Vector3(0.06, 0.06, 16)
+size = Vector3(0.3, 0.3, 16)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
 transparency = 1
@@ -14,7 +14,7 @@ emission = Color(1, 0.5, 0.2, 1)
 emission_energy_multiplier = 2.0
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
-size = Vector3(0.06, 0.06, 16)
+size = Vector3(0.3, 0.3, 16)
 
 [sub_resource type="SphereMesh" id="SphereMesh_1"]
 radius = 0.1
@@ -32,15 +32,15 @@ script = ExtResource("1")
 Duration = 7.0
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.5, -8)
+position = Vector3(0, 0, -8.5)
 mesh = SubResource("BoxMesh_1")
 material_override = SubResource("StandardMaterial3D_1")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.5, -8)
+position = Vector3(0, 0, -8.5)
 shape = SubResource("BoxShape3D_1")
 
 [node name="EndMarker" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.5, -16)
+position = Vector3(0, 0, -16.5)
 mesh = SubResource("SphereMesh_1")
 material_override = SubResource("StandardMaterial3D_2")

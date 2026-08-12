@@ -10,7 +10,7 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public partial class Projectile : Area3D
 {
-    [Export] public float Speed = 14f;
+    [Export] public float Speed = 45f;
     [Export] public float MaxLifetime = 3f;
     [Export] public NodePath IconPath = "Icon";
 
