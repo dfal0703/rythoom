@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Rythoom.Core.MapGen;
 
@@ -51,23 +52,34 @@ public sealed class TerrainHeightField
     /// <summary>_rampNorth[cx,cz] == true면 (cx,cz)와 (cx,cz+1) 사이 경계가 램프.</summary>
     private readonly bool[,] _rampNorth;
 
+    /// <summary>MST가 요구하는 최소 램프 개수(componentCount - 1) 대비, 추가로 더 승격할
+    /// 보너스 램프 비율 — "갈색길이 너무 적다"는 피드백(2026-08-13)으로 추가했다. 넓은
+    /// 평지 덩어리(componentCount, 같은 단끼리 뭉친 개수)가 많을수록 보너스도 비례해서
+    /// 늘어나되, 과해지지 않도록 작은 값으로 잡는다. BuildConnectivity 참고.</summary>
+    private readonly double _bonusRampRatio;
+    /// <summary>Perlin 순열 셔플에 쓴 것과 같은 시드 기반 RNG를 BuildConnectivity의 후보
+    /// 섞기에도 재사용 — 시드 하나면 항상 같은 맵이 나오는 재현성을 유지하면서, 매
+    /// 호출마다 다른 결과가 나오지 않게 한다.</summary>
+    private readonly Random _rng;
+
     public TerrainHeightField(int seed, double arenaHalfSize, double chunkSize, double heightStep,
         int maxTierMagnitude, int maxAdjacentTierJump, double maxWalkableSlope, double safeZoneRadius,
-        double noiseScale)
+        double noiseScale, double bonusRampRatio = 0.15)
     {
         _min = -arenaHalfSize;
         _chunkSize = Math.Max(chunkSize, 1.0);
         _heightStep = heightStep;
         _maxWalkableSlope = Math.Max(maxWalkableSlope, 0.001);
         _chunksPerSide = Math.Max(1, (int)Math.Ceiling(arenaHalfSize * 2.0 / _chunkSize));
+        _bonusRampRatio = Math.Max(bonusRampRatio, 0.0);
+        _rng = new Random(seed);
 
         var basePerm = new int[256];
         for (int i = 0; i < 256; i++)
             basePerm[i] = i;
-        var rng = new Random(seed);
         for (int i = 255; i > 0; i--)
         {
-            int j = rng.Next(i + 1);
+            int j = _rng.Next(i + 1);
             (basePerm[i], basePerm[j]) = (basePerm[j], basePerm[i]);
         }
         for (int i = 0; i < 512; i++)
@@ -235,7 +247,15 @@ public sealed class TerrainHeightField
     /// 트리로 이어질 때까지만 램프로 승격한다. 격자는 4방향 인접만으로도 항상 완전히
     /// 연결되어 있으므로 이 한 번의 MST로 모든 청크가 스폰에서 도달 가능함이 보장된다 —
     /// 예전 설계처럼 "이 근사치로 충분히 연결됐을 것" 하고 여러 패스를 반복 검증할 필요가
-    /// 없다(2026-08-13 이전 설계의 근본적 약점이었음).</summary>
+    /// 없다(2026-08-13 이전 설계의 근본적 약점이었음).
+    ///
+    /// MST는 정의상 딱 필요한 최소 개수(componentCount - 1)만 램프로 승격하므로, 같은
+    /// 단끼리 뭉친 평지 덩어리가 넓을수록 그 덩어리 전체가 램프 단 하나로만 나머지와
+    /// 이어지는 경우가 많아 "갈색길이 너무 적다"는 피드백을 받았다(2026-08-13). 그래서
+    /// MST 뒤에 보너스 패스를 하나 더 둔다 — 이미 연결됐어도(Find(a)==Find(b)) 비용이
+    /// 가장 낮은(가장 완만한) 후보 몇 개를 componentCount에 비례한 예산만큼 추가로 램프
+    /// 승격해서, 넓은 평지 덩어리 사이에 지름길이 하나 더 생기게 한다 — 연결성 자체는
+    /// 이미 MST가 보장했으므로 이 보너스는 순수하게 "조금 더 다닐 수 있는 길"만 늘린다.</summary>
     private void BuildConnectivity()
     {
         int n = _chunksPerSide * _chunksPerSide;
@@ -260,6 +280,21 @@ public sealed class TerrainHeightField
                 parent[a] = b;
         }
         int Idx(int cx, int cz) => cz * _chunksPerSide + cx;
+        (double X, double Z) Midpoint(int a, int b)
+        {
+            int aCx = a % _chunksPerSide, aCz = a / _chunksPerSide;
+            int bCx = b % _chunksPerSide, bCz = b / _chunksPerSide;
+            return ((aCx + bCx) / 2.0, (aCz + bCz) / 2.0);
+        }
+        void PromoteToRamp(int a, int b)
+        {
+            int aCx = a % _chunksPerSide, aCz = a / _chunksPerSide;
+            int bCx = b % _chunksPerSide, bCz = b / _chunksPerSide;
+            if (aCz == bCz)
+                _rampEast[Math.Min(aCx, bCx), aCz] = true;
+            else
+                _rampNorth[aCx, Math.Min(aCz, bCz)] = true;
+        }
 
         var candidates = new List<(int A, int B, int Cost)>();
         for (int cz = 0; cz < _chunksPerSide; cz++)
@@ -285,19 +320,61 @@ public sealed class TerrainHeightField
             }
         }
 
-        candidates.Sort((p, q) => p.Cost.CompareTo(q.Cost));
-        foreach (var (a, b, _) in candidates)
+        // 같은 단끼리 뭉친(=Union이 끝난) 평지 덩어리가 몇 개인지 — 보너스 램프 예산의
+        // 기준. 이후 MST가 정확히 (componentCount - 1)개의 램프로 이 전부를 하나로
+        // 잇는다.
+        var roots = new HashSet<int>();
+        for (int i = 0; i < n; i++)
+            roots.Add(Find(i));
+        int componentCount = roots.Count;
+
+        // 같은 비용(MaxAdjacentTierJump 기본값이 1이면 사실상 전부 비용 1)끼리는 순서가
+        // 격자 스캔 순서(raster order)에 고정되지 않도록 먼저 통째로 섞는다 — 안 그러면
+        // MST와 보너스 패스 둘 다 "먼저 스캔되는 지역"에 램프가 몰리는 공간적 편향이
+        // 생긴다("갈색길이 너무 몰려서 생긴다"는 피드백, 2026-08-13). 셔플 뒤 비용 기준
+        // 안정 정렬(OrderBy)을 하면 비용 우선순위(더 완만한 경계 먼저)는 그대로 지키면서
+        // 같은 비용끼리는 셔플된 순서가 유지돼 지도 전체에 고르게 흩어진다.
+        for (int i = candidates.Count - 1; i > 0; i--)
         {
+            int j = _rng.Next(i + 1);
+            (candidates[i], candidates[j]) = (candidates[j], candidates[i]);
+        }
+        candidates = candidates.OrderBy(c => c.Cost).ToList();
+        var usedByMst = new bool[candidates.Count];
+        var promotedMidpoints = new List<(double X, double Z)>();
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            var (a, b, _) = candidates[i];
             if (Find(a) == Find(b))
                 continue;
             Union(a, b);
+            usedByMst[i] = true;
+            PromoteToRamp(a, b);
+            promotedMidpoints.Add(Midpoint(a, b));
+        }
 
-            int aCx = a % _chunksPerSide, aCz = a / _chunksPerSide;
-            int bCx = b % _chunksPerSide, bCz = b / _chunksPerSide;
-            if (aCz == bCz)
-                _rampEast[Math.Min(aCx, bCx), aCz] = true;
-            else
-                _rampNorth[aCx, Math.Min(aCz, bCz)] = true;
+        // 보너스 램프끼리(그리고 MST가 이미 놓은 램프와도) 최소 간격을 강제한다 — 후보
+        // 셔플만으로는 확률적으로만 흩어질 뿐 "몰려서 생긴다"는 피드백을 확실히 없애지
+        // 못했다(실측: 평균 최근접 거리가 셔플 전 1.27칸 → 셔플 후 1.40칸로 소폭 개선에
+        // 그침, 2026-08-13). 이미 놓인 램프에서 MinBonusRampSpacingChunks 안쪽인 후보는
+        // 그냥 건너뛰어서, 예산이 남아도 같은 구역에 몰아 놓지 않는다.
+        double minSpacing = Math.Max(2.0, _chunksPerSide * 0.15);
+        int bonusBudget = (int)Math.Round(componentCount * _bonusRampRatio);
+        int bonusUsed = 0;
+        for (int i = 0; i < candidates.Count && bonusUsed < bonusBudget; i++)
+        {
+            if (usedByMst[i])
+                continue;
+            var (a, b, _) = candidates[i];
+            var mid = Midpoint(a, b);
+            bool tooClose = promotedMidpoints.Any(p =>
+                (p.X - mid.X) * (p.X - mid.X) + (p.Z - mid.Z) * (p.Z - mid.Z) < minSpacing * minSpacing);
+            if (tooClose)
+                continue;
+
+            PromoteToRamp(a, b);
+            promotedMidpoints.Add(mid);
+            bonusUsed++;
         }
     }
 

@@ -56,6 +56,14 @@ public partial class ProceduralArena : Node3D
     /// 고지대/저지대 덩어리가 생기고(언덕이 완만하고 넓어짐), 작을수록 청크마다 단이
     /// 들쭉날쭉해진다(자잘한 절벽이 많아짐).</summary>
     [Export] public float TerrainNoiseScale = 70f;
+    /// <summary>MST가 요구하는 최소 램프 개수(평지 덩어리 수 - 1) 대비 추가로 더 승격할
+    /// 보너스 램프 비율 — 평지 덩어리(TerrainNoiseScale이 크거나 아레나가 넓을수록
+    /// 많아짐)가 많을수록 보너스 램프도 비례해서 늘어난다. "갈색길이 너무 적다"는
+    /// 피드백(2026-08-13)으로 추가했다가, "너무 많고 몰려서 생긴다"는 후속 피드백으로
+    /// 0.35→0.15로 낮추고 후보 셔플(TerrainHeightField.BuildConnectivity)을 같이 추가함.
+    /// 연결성 자체는 MST가 이미 보장하므로(모든 평지 덩어리에 최소 1개 램프) 이 값은
+    /// 순수 여분의 지름길 개수만 늘린다. 0이면 예전처럼 최소 개수만.</summary>
+    [Export] public double BonusRampRatio = 0.15;
 
     /// <summary>플레이어(FpsController)가 오를 수 있는 최대 경사(수평 거리당 높이 차 비율).
     /// 두 군데에 쓰인다: (1) TerrainHeightField가 램프 폭을 계산하는 기준(이 경사 이하로
@@ -114,7 +122,7 @@ public partial class ProceduralArena : Node3D
     {
         int seed = Seed >= 0 ? Seed : (int)GD.Randi();
         HeightField = new TerrainHeightField(seed, ArenaHalfSize, ChunkSize, HeightStep, MaxTierMagnitude,
-            MaxAdjacentTierJump, PlayerMaxWalkableSlope, SafeZoneRadius, TerrainNoiseScale);
+            MaxAdjacentTierJump, PlayerMaxWalkableSlope, SafeZoneRadius, TerrainNoiseScale, BonusRampRatio);
 
         var generator = new ProceduralMapGenerator(ArenaHalfSize, SafeZoneRadius, MinObstacleSpacing, ObstacleRadius);
         var obstacles = generator.Generate(seed, ObstacleCount, HeightField, ObstacleMaxSlope);
