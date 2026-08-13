@@ -15,29 +15,29 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public partial class CombatSession : Node3D
 {
-    [Export] public NodePath MusicPlayerPath = "MusicPlayer";
-    [Export] public double FallbackBpm = 60.0;
+	[Export] public NodePath MusicPlayerPath = "MusicPlayer";
+	[Export] public double FallbackBpm = 60.0;
 
-    private Conductor? _conductor;
+	private Conductor? _conductor;
 
-    public override void _Ready()
-    {
-        var gameManager = GetNode<GameManager>("/root/GameManager");
-        gameManager.TransitionTo(GameFlowState.Combat);
+	public override void _Ready()
+	{
+		var gameManager = GetNode<GameManager>("/root/GameManager");
+		gameManager.TransitionTo(GameFlowState.Combat);
 
-        _conductor = GetNode<Conductor>("/root/Conductor");
-        _conductor.SetBpm(gameManager.ComputeEffectiveBpm(FallbackBpm));
+		_conductor = GetNode<Conductor>("/root/Conductor");
+		_conductor.SetBpm(gameManager.ComputeEffectiveBpm(FallbackBpm));
 
-        if (HasNode(MusicPlayerPath) && GetNode(MusicPlayerPath) is AudioStreamPlayer musicPlayer && musicPlayer.Stream is not null)
-            _conductor.MusicPlayer = musicPlayer;
-        else
-            GD.Print("[CombatSession] TODO: 배틀 음악 트랙 미할당 — 오디오 없이 리듬만 자체 진행됩니다.");
+		if (HasNode(MusicPlayerPath) && GetNode(MusicPlayerPath) is AudioStreamPlayer musicPlayer && musicPlayer.Stream is not null)
+			_conductor.MusicPlayer = musicPlayer;
+		else
+			GD.Print("[CombatSession] TODO: 배틀 음악 트랙 미할당 — 오디오 없이 리듬만 자체 진행됩니다.");
 
-        _conductor.Play();
-    }
+		_conductor.Play();
+	}
 
-    public override void _ExitTree()
-    {
-        _conductor?.Stop();
-    }
+	public override void _ExitTree()
+	{
+		_conductor?.Stop();
+	}
 }

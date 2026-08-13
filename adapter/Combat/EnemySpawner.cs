@@ -74,7 +74,7 @@ public partial class EnemySpawner : Node3D
 
         var enemy = _enemyScene.Instantiate<Enemy>();
         var definition = (EnemyDefinition ?? GD.Load<EnemyResource>("res://resources/enemies/basic.tres")).ToCore();
-        enemy.Configure(definition, _pathGrid!, _player);
+        enemy.Configure(definition, _heightField!, _player);
         // GlobalPosition은 트리에 들어간 뒤에 설정 — Projectile/FireTornado와 동일한 이유.
         GetTree().CurrentScene.AddChild(enemy);
         enemy.GlobalPosition = spawnPosition.Value;

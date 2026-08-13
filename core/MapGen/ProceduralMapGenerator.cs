@@ -34,8 +34,12 @@ public sealed class ProceduralMapGenerator
     }
 
     /// <summary>같은 seed면 항상 같은 배치를 반환한다(재현 가능한 런 시드용).
-    /// targetCount에 못 미쳐도(장애물이 빽빽해서 더 못 넣는 경우) maxAttempts에서 멈춘다.</summary>
-    public List<ObstaclePlacement> Generate(int seed, int targetCount, int maxAttempts = 4000)
+    /// targetCount에 못 미쳐도(장애물이 빽빽해서 더 못 넣는 경우) maxAttempts에서 멈춘다.
+    /// heightField/maxSlope를 주면 그 지점 경사가 maxSlope를 넘는 곳(언덕 사면)은 후보에서
+    /// 제외한다 — 나무 등 장애물이 평지에만 나게 하기 위해서(2026-08-13 사용자 요청).
+    /// 경사 검사로 후보가 더 많이 걸러지는 만큼 기본 maxAttempts를 이전보다 넉넉히 잡았다.</summary>
+    public List<ObstaclePlacement> Generate(int seed, int targetCount, TerrainHeightField? heightField = null,
+        double maxSlope = double.MaxValue, int maxAttempts = 8000)
     {
         var rng = new Random(seed);
         var placements = new List<ObstaclePlacement>(targetCount);
@@ -51,6 +55,9 @@ public sealed class ProceduralMapGenerator
                 continue;
 
             if (TooCloseToExisting(placements, x, z))
+                continue;
+
+            if (heightField is not null && heightField.SlopeAt(x, z) > maxSlope)
                 continue;
 
             placements.Add(new ObstaclePlacement(x, z, ObstacleRadius));

@@ -21,6 +21,12 @@ public partial class FpsController : CharacterBody3D
     [Export] public float Gravity = 20.0f;
     [Export] public NodePath CameraPath = "Camera3D";
 
+    /// <summary>플레이어가 물리적으로 오를 수 있는 최대 경사(도). CharacterBody3D 기본값(45도)
+    /// 대신 명시적으로 설정 — ProceduralArena.PlayerMaxWalkableSlope(비율 0.75 ≈ 36.87도)와
+    /// 반드시 같은 값으로 맞춰야 한다. 안 맞으면 지형에 갈색으로 "여기까지만 오를 수 있다"고
+    /// 표시한 것과 실제로 물리적으로 오를 수 있는 경사가 어긋난다(2026-08-13).</summary>
+    [Export] public float FloorMaxAngleDegrees = 36.87f;
+
     /// <summary>PlayerCombat이 레이캐스트 원점으로 참조.</summary>
     public Camera3D Camera { get; private set; } = null!;
 
@@ -29,6 +35,8 @@ public partial class FpsController : CharacterBody3D
 
     public override void _Ready()
     {
+        FloorMaxAngle = Mathf.DegToRad(FloorMaxAngleDegrees);
+
         Camera = GetNode<Camera3D>(CameraPath);
         Input.MouseMode = Input.MouseModeEnum.Captured;
 
