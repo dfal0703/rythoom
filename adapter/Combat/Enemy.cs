@@ -22,6 +22,8 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public partial class Enemy : CharacterBody3D, IDamageable
 {
+    private static readonly Texture2D GoblinTexture = GD.Load<Texture2D>("res://resources/sprite/enemy/goblin_sprite.png");
+
     [Export] public NodePath IconPath = "Icon";
     [Export] public float SquashDuration = 0.06f;
     [Export] public float RecoverDuration = 0.24f;
@@ -34,8 +36,7 @@ public partial class Enemy : CharacterBody3D, IDamageable
     /// 지면에 닿게 한다. EnemySpawner.SpawnGroundOffset과 같은 값으로 유지할 것.</summary>
     [Export] public float GroundOffset = 0.9f;
 
-    private Vector3 _baseScale;
-    private Tween? _hitTween;
+    private HitSquashEffect _hitSquash = null!;
     private EnemyDefinition _definition = new("enemy", "Enemy", 30.0, 2.0);
     private double _health;
     private bool _dead;
@@ -55,7 +56,7 @@ public partial class Enemy : CharacterBody3D, IDamageable
     {
         AddToGroup("damageable");
         SetupIcon();
-        _baseScale = Scale;
+        _hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
         // 레이어 1(장애물/경계벽)만 남기고 레이어 2(지형 Floor)는 뺀다 — 지형과는 충돌하지
         // 않고 경사를 무시한 채 GroundOffset 스냅으로만 지면을 따라간다.
         CollisionMask = 1;
@@ -65,11 +66,7 @@ public partial class Enemy : CharacterBody3D, IDamageable
     {
         if (!HasNode(IconPath) || GetNode(IconPath) is not Sprite3D icon)
             return;
-
-        icon.Texture = PlaceholderSprite.SquareTexture;
-        icon.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
-        icon.TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest;
-        icon.Shaded = false;
+        SpriteBillboard.ApplyTo(icon, GoblinTexture);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -119,7 +116,7 @@ public partial class Enemy : CharacterBody3D, IDamageable
             return;
         }
 
-        PlayHitSquash();
+        _hitSquash.Play();
     }
 
     private void Die()
@@ -127,17 +124,5 @@ public partial class Enemy : CharacterBody3D, IDamageable
         _dead = true;
         GD.Print($"[Enemy] {_definition.DisplayName} 처치됨");
         QueueFree();
-    }
-
-    private void PlayHitSquash()
-    {
-        _hitTween?.Kill();
-        Vector3 squashed = new(_baseScale.X * 1.25f, _baseScale.Y * 0.7f, _baseScale.Z * 1.25f);
-
-        _hitTween = CreateTween();
-        _hitTween.TweenProperty(this, "scale", squashed, SquashDuration)
-            .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
-        _hitTween.TweenProperty(this, "scale", _baseScale, RecoverDuration)
-            .SetTrans(Tween.TransitionType.Elastic).SetEase(Tween.EaseType.Out);
     }
 }

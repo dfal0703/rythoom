@@ -11,9 +11,7 @@ public partial class TitleScreen : Control
 {
     private const string OptionsPanelScenePath = "res://scenes/options_panel.tscn";
 
-    private VBoxContainer _buttonBox = null!;
-    private PackedScene _optionsPanelScene = null!;
-    private OptionsPanel? _optionsPanelInstance;
+    private OptionsPanelOverlay _options = null!;
 
     public override void _Ready()
     {
@@ -23,37 +21,17 @@ public partial class TitleScreen : Control
         // 타이틀 화면에서 커서가 잠긴 채로 남는 버그가 있었다.
         Input.MouseMode = Input.MouseModeEnum.Visible;
 
-        _buttonBox = GetNode<VBoxContainer>("ButtonBox");
-        _optionsPanelScene = GD.Load<PackedScene>(OptionsPanelScenePath);
+        var buttonBox = GetNode<VBoxContainer>("ButtonBox");
+        _options = new OptionsPanelOverlay(this, GD.Load<PackedScene>(OptionsPanelScenePath), buttonBox);
 
         GetNode<Button>("%StartButton").Pressed += OnStartPressed;
-        GetNode<Button>("%MenuButton").Pressed += OnMenuPressed;
+        GetNode<Button>("%MenuButton").Pressed += _options.Open;
         GetNode<Button>("%QuitButton").Pressed += OnQuitPressed;
     }
 
     private void OnStartPressed()
     {
         GetTree().ChangeSceneToFile("res://scenes/lobby.tscn");
-    }
-
-    private void OnMenuPressed()
-    {
-        if (_optionsPanelInstance is not null)
-            return;
-
-        _optionsPanelInstance = _optionsPanelScene.Instantiate<OptionsPanel>();
-        _optionsPanelInstance.Closed += OnOptionsClosed;
-        AddChild(_optionsPanelInstance);
-        _buttonBox.Visible = false;
-    }
-
-    private void OnOptionsClosed()
-    {
-        if (_optionsPanelInstance is null)
-            return;
-        _optionsPanelInstance.QueueFree();
-        _optionsPanelInstance = null;
-        _buttonBox.Visible = true;
     }
 
     private void OnQuitPressed()

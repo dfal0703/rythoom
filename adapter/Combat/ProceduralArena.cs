@@ -79,8 +79,14 @@ public partial class ProceduralArena : Node3D
     /// 이유는 리소스를 최대한 아끼기 위해서(추가 텍스처 메모리 없음, 빌드 시 1회 계산,
     /// 프레임당 비용 없음).</summary>
     private static readonly Color GrassColor = new(0.29f, 0.5f, 0.22f);
-    /// <summary>걸어서 오를 수 있는 경사(흙길) 색.</summary>
-    private static readonly Color DirtColor = new(0.45f, 0.32f, 0.16f);
+    /// <summary>걸어서 오를 수 있는 경사(흙길) 색 — 사용자 피드백으로 좀 더 진하게 조정
+    /// (2026-08-13, 기존 0.45/0.32/0.16보다 어둡고 채도 짙은 갈색).</summary>
+    private static readonly Color DirtColor = new(0.33f, 0.21f, 0.10f);
+    /// <summary>걸을 수 없을 만큼 가파른 절벽(경계면) 색 — 예전엔 이 경우도 그냥
+    /// GrassColor로 남아서 절벽이 평지랑 똑같은 색으로 보여 "층 경계가 안 보인다"는
+    /// 피드백을 받았다(2026-08-13). 잔디/흙보다 확실히 어둡고 채도 낮은 색으로 강한
+    /// 대비를 준다.</summary>
+    private static readonly Color CliffColor = new(0.16f, 0.15f, 0.14f);
     /// <summary>이보다 완만한 경사는 "평지"로 보고 잔디색을 유지한다 — 부동소수점 노이즈로
     /// 생기는 미세한 기울기까지 갈색으로 칠하지 않기 위한 여유.</summary>
     private const float FlatSlopeEpsilon = 0.05f;
@@ -96,11 +102,10 @@ public partial class ProceduralArena : Node3D
         CullMode = BaseMaterial3D.CullModeEnum.Disabled,
     };
 
-    private static readonly StandardMaterial3D ObstacleMaterial = new()
-    {
-        AlbedoColor = new Color(0.42f, 0.4f, 0.38f),
-        Roughness = 0.9f,
-    };
+    /// <summary>장애물(나무) 빌보드 텍스처 — Y축 고정 빌보드(FixedY)로 세워 붙여서 카메라를
+    /// 향해 좌우로만 회전하고 나무처럼 똑바로 서 있게 한다(사람/몬스터용 전방향
+    /// 빌보드와 다름, SpriteBillboard.ApplyTo 참고).</summary>
+    private static readonly Texture2D TreeTexture = GD.Load<Texture2D>("res://resources/sprite/map object/tree_sprite.png");
 
     public ArenaPathGrid PathGrid { get; private set; } = null!;
     public TerrainHeightField HeightField { get; private set; } = null!;
@@ -212,8 +217,12 @@ public partial class ProceduralArena : Node3D
     private static Vector3 CellVertex(int xi, int zi, float min, float step, float[,] heights) =>
         new(min + xi * step, heights[xi, zi], min + zi * step);
 
-    private Color TriangleColor(double slope) =>
-        slope > FlatSlopeEpsilon && slope <= PlayerMaxWalkableSlope ? DirtColor : GrassColor;
+    private Color TriangleColor(double slope)
+    {
+        if (slope <= FlatSlopeEpsilon) return GrassColor;
+        if (slope <= PlayerMaxWalkableSlope) return DirtColor;
+        return CliffColor;
+    }
 
     private void BuildBoundaryWalls()
     {
@@ -244,6 +253,18 @@ public partial class ProceduralArena : Node3D
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
     }
 
+    /// <summary>충돌 반경(장애물 회피/스폰 검증 기준, ArenaPathGrid)에 곱하는 배율이 아니라
+    /// 나무 "그림" 자체를 더 크게 그리는 배율 — 콜리전(CylinderShape3D)은 그대로 두고
+    /// 시각적으로만 2배 키운다(사용자 요청, 3배는 너무 커서 축소). 밑동은 계속 지면에
+    /// 붙어있어야 하므로 나무가 위로만 자라난 것처럼 보이도록 스프라이트를 그만큼 위로
+    /// 올린다(BuildObstacles 참고).</summary>
+    private const float TreeVisualScale = 2f;
+
+    /// <summary>장애물은 나무 빌보드 스프라이트로 그리고, 충돌은 예전 원통 메쉬와 같은
+    /// 크기의 보이지 않는 CylinderShape3D로 그대로 유지한다(시각과 충돌을 분리) — 스폰
+    /// 검증(ArenaPathGrid)이나 장애물 회피 판정은 이 반경 기준 그대로라 바뀌는 게 없다.
+    /// 스프라이트 세로 크기(PixelSize)는 예전 원통 높이(radius*2.2)에 TreeVisualScale을
+    /// 곱해서 정하고, 밑동이 지면에서 뜨지 않도록 그만큼 위로 옮겨 붙인다.</summary>
     private void BuildObstacles(List<ObstaclePlacement> obstacles)
     {
         var container = new Node3D { Name = "Obstacles" };
@@ -253,6 +274,7 @@ public partial class ProceduralArena : Node3D
         {
             float radius = (float)o.Radius;
             float height = radius * 2.2f;
+            float visualHeight = height * TreeVisualScale;
             float groundY = (float)HeightField.SampleHeight(o.X, o.Z);
 
             var body = new StaticBody3D
@@ -262,10 +284,14 @@ public partial class ProceduralArena : Node3D
             };
             container.AddChild(body);
 
-            var mesh = new CylinderMesh { TopRadius = radius * 0.7f, BottomRadius = radius, Height = height };
-            var meshInstance = new MeshInstance3D { Mesh = mesh };
-            meshInstance.SetSurfaceOverrideMaterial(0, ObstacleMaterial);
-            body.AddChild(meshInstance);
+            var icon = new Sprite3D
+            {
+                PixelSize = visualHeight / TreeTexture.GetWidth(),
+                // 밑동을 body 기준 지면 높이(local Y = -height/2)에 맞춰 고정하고 위로만 자라게.
+                Position = new Vector3(0f, height * (TreeVisualScale - 1f) / 2f, 0f),
+            };
+            SpriteBillboard.ApplyTo(icon, TreeTexture, billboard: BaseMaterial3D.BillboardModeEnum.FixedY);
+            body.AddChild(icon);
 
             var shape = new CollisionShape3D { Shape = new CylinderShape3D { Radius = radius, Height = height } };
             body.AddChild(shape);

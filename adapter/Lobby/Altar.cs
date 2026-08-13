@@ -78,15 +78,8 @@ public partial class Altar : Area3D, IAltar
 
     private void SetupIcon()
     {
-        if (Element is null || !HasNode(IconPath))
+        if (Element is null || !HasNode(IconPath) || GetNode(IconPath) is not Sprite3D icon)
             return;
-        if (GetNode(IconPath) is not Sprite3D icon)
-            return;
-
-        icon.Texture = PlaceholderSprite.OrbTexture;
-        icon.Modulate = ElementColor.For(Element.Id);
-        icon.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
-        icon.TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest;
-        icon.Shaded = false;
+        SpriteBillboard.ApplyTo(icon, PlaceholderSprite.OrbTexture, ElementColor.For(Element.Id));
     }
 }

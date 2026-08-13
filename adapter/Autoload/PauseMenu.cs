@@ -15,8 +15,7 @@ public partial class PauseMenu : CanvasLayer
     private const string TitleScenePath = "res://scenes/title.tscn";
 
     private GameManager _gameManager = null!;
-    private PackedScene _optionsPanelScene = null!;
-    private OptionsPanel? _optionsPanelInstance;
+    private OptionsPanelOverlay _options = null!;
 
     private Control _menuRoot = null!;
 
@@ -25,13 +24,13 @@ public partial class PauseMenu : CanvasLayer
         ProcessMode = ProcessModeEnum.Always;
 
         _gameManager = GetNode<GameManager>("/root/GameManager");
-        _optionsPanelScene = GD.Load<PackedScene>(OptionsPanelScenePath);
 
         _menuRoot = GetNode<Control>("%MenuRoot");
         _menuRoot.Visible = false;
+        _options = new OptionsPanelOverlay(this, GD.Load<PackedScene>(OptionsPanelScenePath), _menuRoot);
 
         GetNode<Button>("%ResumeButton").Pressed += Close;
-        GetNode<Button>("%OptionsButton").Pressed += OnOptionsPressed;
+        GetNode<Button>("%OptionsButton").Pressed += _options.Open;
         GetNode<Button>("%QuitToTitleButton").Pressed += OnQuitToTitlePressed;
     }
 
@@ -42,9 +41,9 @@ public partial class PauseMenu : CanvasLayer
         if (_gameManager.CurrentState == GameFlowState.Title)
             return;
 
-        if (_optionsPanelInstance is not null)
+        if (_options.Instance is not null)
         {
-            CloseOptions();
+            _options.Close();
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -68,23 +67,6 @@ public partial class PauseMenu : CanvasLayer
         GetTree().Paused = false;
         _menuRoot.Visible = false;
         Input.MouseMode = Input.MouseModeEnum.Captured;
-    }
-
-    private void OnOptionsPressed()
-    {
-        _optionsPanelInstance = _optionsPanelScene.Instantiate<OptionsPanel>();
-        _optionsPanelInstance.Closed += CloseOptions;
-        AddChild(_optionsPanelInstance);
-        _menuRoot.Visible = false;
-    }
-
-    private void CloseOptions()
-    {
-        if (_optionsPanelInstance is null)
-            return;
-        _optionsPanelInstance.QueueFree();
-        _optionsPanelInstance = null;
-        _menuRoot.Visible = true;
     }
 
     private void OnQuitToTitlePressed()

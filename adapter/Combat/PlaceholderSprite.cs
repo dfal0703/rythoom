@@ -6,14 +6,14 @@ namespace Rythoom.Adapter.Combat;
 /// HD2D 방식 placeholder 텍스처 생성기. 실제 픽셀아트가 들어오기 전까지, 3D 프리미티브
 /// 메쉬 대신 카메라를 향하는 2D 스프라이트(Sprite3D)에 붙일 간단한 실루엣 텍스처를
 /// 코드로 만들어 쓴다. 색은 텍스처가 아니라 Sprite3D.Modulate로 입히므로 텍스처 자체는
-/// 흑백 하나씩만 만들어 재사용한다. 실제 아트가 들어오면 이 파일과 사용처의
-/// Texture 할당 줄만 지우면 됨.
+/// 흑백 하나씩만 만들어 재사용한다. 실제 아트가 들어오면 이 파일에서 해당 텍스처와
+/// 사용처의 할당 줄만 지우면 됨 — 적(Enemy)은 이미 goblin_sprite.png로 교체되어
+/// 여기 있던 SquareTexture는 삭제됨.
 /// </summary>
 public static class PlaceholderSprite
 {
     private static Texture2D? _orbTexture;
     private static Texture2D? _blobTexture;
-    private static Texture2D? _squareTexture;
 
     /// <summary>제단 위에 떠 있는 원소 아이콘용 원형 텍스처.</summary>
     public static Texture2D OrbTexture => _orbTexture ??= BuildOrbTexture();
@@ -21,13 +21,9 @@ public static class PlaceholderSprite
     /// <summary>샌드백 같은 캐릭터형 소품용 단순 실루엣 텍스처.</summary>
     public static Texture2D BlobTexture => _blobTexture ??= BuildBlobTexture();
 
-    /// <summary>적 placeholder용 단순 사각형 텍스처 — 실제 아트 나오기 전까지 자리만
-    /// 채우는 용도라 그냥 흰 사각형 하나로 퉁친다.</summary>
-    public static Texture2D SquareTexture => _squareTexture ??= BuildSquareTexture();
-
     private static Texture2D BuildOrbTexture(int size = 64)
     {
-        var image = Image.Create(size, size, false, Image.Format.Rgba8);
+        var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
         Vector2 center = new(size / 2f, size / 2f);
         float radius = size / 2f - 2f;
         Vector2 highlightCenter = center + new Vector2(-radius * 0.35f, -radius * 0.35f);
@@ -55,7 +51,7 @@ public static class PlaceholderSprite
 
     private static Texture2D BuildBlobTexture(int width = 40, int height = 64)
     {
-        var image = Image.Create(width, height, false, Image.Format.Rgba8);
+        var image = Image.CreateEmpty(width, height, false, Image.Format.Rgba8);
         Vector2 headCenter = new(width / 2f, height * 0.22f);
         float headRadius = width * 0.28f;
         Rect2 bodyRect = new(width * 0.12f, height * 0.32f, width * 0.76f, height * 0.62f);
@@ -69,13 +65,6 @@ public static class PlaceholderSprite
                 image.SetPixel(x, y, inHead || inBody ? new Color(1, 1, 1, 1) : new Color(0, 0, 0, 0));
             }
         }
-        return ImageTexture.CreateFromImage(image);
-    }
-
-    private static Texture2D BuildSquareTexture(int size = 32)
-    {
-        var image = Image.Create(size, size, false, Image.Format.Rgba8);
-        image.Fill(new Color(1, 1, 1, 1));
         return ImageTexture.CreateFromImage(image);
     }
 }

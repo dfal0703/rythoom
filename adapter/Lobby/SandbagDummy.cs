@@ -16,44 +16,26 @@ public partial class SandbagDummy : StaticBody3D, IDamageable
     [Export] public float SquashDuration = 0.06f;
     [Export] public float RecoverDuration = 0.24f;
 
-    private Vector3 _baseScale;
-    private Tween? _hitTween;
+    private HitSquashEffect _hitSquash = null!;
 
     public override void _Ready()
     {
         AddToGroup("damageable");
         SetupIcon();
-        _baseScale = Scale;
+        _hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
     }
 
     private void SetupIcon()
     {
         if (!HasNode(IconPath) || GetNode(IconPath) is not Sprite3D icon)
             return;
-
-        icon.Texture = PlaceholderSprite.BlobTexture;
-        icon.Modulate = new Color(0.75f, 0.6f, 0.45f);
-        icon.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
-        icon.TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest;
-        icon.Shaded = false;
+        SpriteBillboard.ApplyTo(icon, PlaceholderSprite.BlobTexture, new Color(0.75f, 0.6f, 0.45f));
     }
 
     public void TakeDamage(double amount, string elementId)
     {
         GD.Print($"[Sandbag] {elementId} 피격 — {amount:F1} 데미지");
         DamageNumberSpawner.Spawn(this, GlobalPosition + Vector3.Up * 1.3f, amount, elementId);
-        PlayHitSquash();
-    }
-
-    private void PlayHitSquash()
-    {
-        _hitTween?.Kill();
-        Vector3 squashed = new(_baseScale.X * 1.25f, _baseScale.Y * 0.7f, _baseScale.Z * 1.25f);
-
-        _hitTween = CreateTween();
-        _hitTween.TweenProperty(this, "scale", squashed, SquashDuration)
-            .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
-        _hitTween.TweenProperty(this, "scale", _baseScale, RecoverDuration)
-            .SetTrans(Tween.TransitionType.Elastic).SetEase(Tween.EaseType.Out);
+        _hitSquash.Play();
     }
 }

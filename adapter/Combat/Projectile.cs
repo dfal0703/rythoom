@@ -32,13 +32,7 @@ public partial class Projectile : Area3D
         BodyEntered += OnBodyEntered;
 
         if (HasNode(IconPath) && GetNode(IconPath) is Sprite3D icon)
-        {
-            icon.Texture = PlaceholderSprite.OrbTexture;
-            icon.Modulate = ElementColor.For(ElementId);
-            icon.Billboard = BaseMaterial3D.BillboardModeEnum.Enabled;
-            icon.TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest;
-            icon.Shaded = false;
-        }
+            SpriteBillboard.ApplyTo(icon, PlaceholderSprite.OrbTexture, ElementColor.For(ElementId));
     }
 
     public override void _PhysicsProcess(double delta)

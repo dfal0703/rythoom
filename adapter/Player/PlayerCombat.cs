@@ -1,6 +1,5 @@
 using Godot;
 using Rythoom.Adapter.Autoload;
-using Rythoom.Adapter.Combat;
 using Rythoom.Core.Combat;
 using Rythoom.Core.Rhythm;
 
@@ -27,8 +26,11 @@ namespace Rythoom.Adapter.Player;
 /// 막혀 있다(_slotClaimed). 그래서 콤보는 정확히 필요한 눈금들에 한 번씩만, 나머지
 /// 눈금엔 아무것도 안 찍었을 때만 발동한다.
 ///
-/// 데미지 계산(DamageCalculator)은 발사 시점에 미리 해서 투사체엔 값만 실어 보낸다
-/// — 투사체 자체는 "얼마나 세게 맞았는지" 모르는 단순 운반체.
+/// "언제, 얼마나 잘 쳤는지" 판정/눈금 추적은 이 클래스가 맡고, "그래서 실제로
+/// 뭐가 나가는지"(투사체/스킬 이펙트 스폰, 데미지 계산)는 SkillCaster로 분리했다 —
+/// 판정 로직이 스킬별 스폰 디테일에 묻히지 않게 하기 위해서. Export로 노출된
+/// 씬/수치는 여전히 이 노드(인스펙터에서 튜닝하는 지점)에 두고, _Ready에서 값만
+/// 넘겨 SkillCaster를 구성한다.
 /// </summary>
 public partial class PlayerCombat : Node
 {
@@ -79,10 +81,7 @@ public partial class PlayerCombat : Node
     private InputBuffer _inputBuffer = null!;
     private GameManager _gameManager = null!;
     private FpsController _controller = null!;
-    private PackedScene _projectileScene = null!;
-    private PackedScene _fireTornadoScene = null!;
-    private PackedScene _fireAuraScene = null!;
-    private PackedScene _fireLaserScene = null!;
+    private SkillCaster _skillCaster = null!;
 
     /// <summary>이번 마디의 8개 눈금(0, 0.5, 1, ... 3.5)에 입력된 원소/노트 종류.
     /// 마디가 끝날 때마다(MeasureTail) 전부 비운다.</summary>
@@ -155,10 +154,12 @@ public partial class PlayerCombat : Node
         _inputBuffer = GetNode<InputBuffer>("/root/InputBuffer");
         _gameManager = GetNode<GameManager>("/root/GameManager");
         _controller = GetParent<FpsController>();
-        _projectileScene = ProjectileScene ?? GD.Load<PackedScene>("res://scenes/projectile.tscn");
-        _fireTornadoScene = FireTornadoScene ?? GD.Load<PackedScene>("res://scenes/fire_tornado.tscn");
-        _fireAuraScene = FireAuraScene ?? GD.Load<PackedScene>("res://scenes/fire_aura.tscn");
-        _fireLaserScene = FireLaserScene ?? GD.Load<PackedScene>("res://scenes/fire_laser.tscn");
+        _skillCaster = new SkillCaster(_controller, _gameManager,
+            ProjectileScene ?? GD.Load<PackedScene>("res://scenes/projectile.tscn"),
+            FireTornadoScene ?? GD.Load<PackedScene>("res://scenes/fire_tornado.tscn"),
+            FireAuraScene ?? GD.Load<PackedScene>("res://scenes/fire_aura.tscn"),
+            FireLaserScene ?? GD.Load<PackedScene>("res://scenes/fire_laser.tscn"),
+            MuzzleOffset, FireTornadoMaxRange);
 
         _inputBuffer.ElementInput += OnElementInput;
         _inputBuffer.ElementReleased += OnElementReleased;
@@ -210,7 +211,7 @@ public partial class PlayerCombat : Node
 
         bool isOnBeat = slot % SheetMusic.TicksPerBeat == 0; // 정박(0/1/2/3)만. 나머지는 엇박(.5), 콤보 전용.
         if (isOnBeat && grade is InputGrade.Perfect or InputGrade.Great)
-            FireProjectile(elementId);
+            _skillCaster.FireProjectile(elementId);
     }
 
     private void OnElementReleased(string elementId)
@@ -307,7 +308,7 @@ public partial class PlayerCombat : Node
         {
             LogAccuracy(matched);
             EmitSignal(SignalName.ComboMatched, matched.SkillId);
-            TriggerSkill(matched.SkillId);
+            _skillCaster.TriggerSkill(matched.SkillId);
         }
         else if (System.Array.Exists(_measureInputs, i => i is not null))
         {
@@ -332,117 +333,5 @@ public partial class PlayerCombat : Node
             details += $" | 박자{label}({note.ElementId}/{note.Kind}): {ms:+0.0;-0.0;0.0}ms";
         }
         GD.Print($"[PlayerCombat] '{sheet.SkillId}' 판정 정확도{details}");
-    }
-
-    private void TriggerSkill(string skillId)
-    {
-        switch (skillId)
-        {
-            case "fire_tornado":
-                SpawnFireTornado();
-                break;
-            case "fire_aura":
-                SpawnFireAura();
-                break;
-            case "fire_laser":
-                SpawnFireLaser();
-                break;
-        }
-    }
-
-    /// <summary>조준선이 바닥과 맞닿는 지점을 레이캐스트로 찾아 그 자리에
-    /// FireTornado를 스폰한다. 바닥을 못 찾으면(허공을 조준 중) 정면 5m 지점에
-    /// 대신 스폰 — 스킬 자체가 취소되지 않도록 하는 폴백.</summary>
-    private void SpawnFireTornado()
-    {
-        if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
-            return;
-
-        var camera = _controller.Camera;
-        Vector3 origin = camera.GlobalPosition;
-        Vector3 direction = -camera.GlobalTransform.Basis.Z;
-
-        var spaceState = _controller.GetWorld3D().DirectSpaceState;
-        var query = PhysicsRayQueryParameters3D.Create(origin, origin + direction * FireTornadoMaxRange);
-        query.Exclude = new Godot.Collections.Array<Rid> { _controller.GetRid() };
-        var hit = spaceState.IntersectRay(query);
-
-        Vector3 spawnPosition = hit.Count > 0
-            ? hit["position"].AsVector3()
-            : origin + direction * 5f;
-
-        double tickDamage = DamageCalculator.DualElementDamage(fire, wind);
-
-        var tornado = _fireTornadoScene.Instantiate<FireTornado>();
-        tornado.Configure(tickDamage, "fire");
-        GetTree().CurrentScene.AddChild(tornado);
-        tornado.GlobalPosition = spawnPosition;
-
-        GD.Print("[PlayerCombat] 화염 토네이도 발동!");
-    }
-
-    /// <summary>플레이어 몸에 직접 자식으로 붙여서 스폰 — 씬 트리를 통해 이동을
-    /// 그대로 따라가므로 매 프레임 위치를 갱신해줄 필요가 없다.</summary>
-    private void SpawnFireAura()
-    {
-        if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
-            return;
-
-        double tickDamage = DamageCalculator.DualElementDamage(fire, wind);
-
-        var aura = _fireAuraScene.Instantiate<FireAura>();
-        aura.Configure(tickDamage, "fire");
-        _controller.AddChild(aura);
-        aura.Position = Vector3.Zero;
-
-        GD.Print("[PlayerCombat] 불꽃 오라 발동!");
-    }
-
-    /// <summary>몸(FpsController)이 아니라 카메라의 자식으로 붙인다 — 몸 회전은
-    /// 마우스 좌우(Y축)만 따라가지만, 카메라는 상하 회전(피치)까지 갖고 있어서
-    /// (FpsController.Camera.RotateX) 이렇게 붙여야 레이저가 조준선(크로스헤어)을
-    /// 그대로 따라 자유롭게(좌우뿐 아니라 위아래로도) 움직인다. 씬 트리를 통해
-    /// 위치/회전을 전부 상속받으므로 별도 자전 로직은 여전히 필요 없다 — 시전 후
-    /// 조준을 돌리면 정면(-Z) 방향으로 긴 막대가 그 방향을 그대로 따라 휩쓴다
-    /// (fire_laser.tscn 참고, 끝단에 사거리를 보여주는 마커가 달려 있다).
-    ///
-    /// LaserMuzzleOffset으로 카메라 정중앙 축에서 살짝 비켜서(HandOrbs의 오른손
-    /// 구체와 같은 자리, 총기 뷰모델처럼) 시작점을 둔다 — 위치·방향이 둘 다 카메라와
-    /// 정확히 일치하면(Vector3.Zero) 고개를 돌려도 화면상 위치가 안 변해서 화면에
-    /// 붙은 스티커처럼 보이는 문제가 있었다. 살짝 비켜두면 조준점(화면 중앙)으로
-    /// 수렴하는 대각선으로 보여서 원근감이 생긴다.</summary>
-    private static readonly Vector3 LaserMuzzleOffset = new(0.3f, -0.25f, 0f);
-
-    private void SpawnFireLaser()
-    {
-        if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
-            return;
-
-        double tickDamage = DamageCalculator.DualElementDamage(fire, wind);
-
-        var laser = _fireLaserScene.Instantiate<FireLaser>();
-        laser.Configure(tickDamage, "fire");
-        _controller.Camera.AddChild(laser);
-        laser.Position = LaserMuzzleOffset;
-
-        GD.Print("[PlayerCombat] 불 레이저 발동!");
-    }
-
-    private void FireProjectile(string elementId)
-    {
-        if (!_gameManager.TryGetElement(elementId, out ElementDefinition element))
-            return;
-
-        var camera = _controller.Camera;
-        Vector3 direction = -camera.GlobalTransform.Basis.Z;
-        Vector3 spawnPosition = camera.GlobalPosition + direction * MuzzleOffset;
-        double damage = DamageCalculator.SingleElementDamage(element);
-
-        var projectile = _projectileScene.Instantiate<Projectile>();
-        projectile.Configure(direction, damage, elementId);
-        // GlobalPosition은 트리에 들어간 뒤에 설정해야 함 — Godot 4에서 트리 밖 노드에
-        // GlobalPosition을 쓰면 조용히 무시되고 (0,0,0)에 생성됨.
-        GetTree().CurrentScene.AddChild(projectile);
-        projectile.GlobalPosition = spawnPosition;
     }
 }
