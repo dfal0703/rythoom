@@ -32,6 +32,11 @@ public partial class Enemy : CharacterBody3D, IDamageable
     /// 것처럼 보이는 선에서 타협했다.</summary>
     [Export] public double RepathIntervalSeconds = 1.0;
 
+    /// <summary>지형에 고저차가 생긴 뒤로는 적도 플레이어(FpsController)처럼 중력을 받아야
+    /// 언덕 경사를 타고 오르내린다 — 안 그러면 스폰 높이에 그대로 떠 있거나 내리막에서
+    /// 지형을 뚫고 미끄러진다.</summary>
+    [Export] public float Gravity = 20.0f;
+
     private Vector3 _baseScale;
     private Tween? _hitTween;
     private EnemyDefinition _definition = new("enemy", "Enemy", 30.0, 2.0);
@@ -78,6 +83,9 @@ public partial class Enemy : CharacterBody3D, IDamageable
         if (_dead || _pathGrid is null || _target is null)
             return;
 
+        Vector3 velocity = Velocity;
+        velocity.Y -= Gravity * (float)delta;
+
         _repathTimer -= delta;
         if (_repathTimer <= 0)
         {
@@ -87,7 +95,9 @@ public partial class Enemy : CharacterBody3D, IDamageable
 
         if (_waypointIndex >= _waypoints.Count)
         {
-            Velocity = Vector3.Zero;
+            velocity.X = 0f;
+            velocity.Z = 0f;
+            Velocity = velocity;
             MoveAndSlide();
             return;
         }
@@ -103,7 +113,9 @@ public partial class Enemy : CharacterBody3D, IDamageable
         }
 
         Vector3 direction = toTarget.Normalized();
-        Velocity = new Vector3(direction.X * (float)_definition.MoveSpeed, Velocity.Y, direction.Z * (float)_definition.MoveSpeed);
+        velocity.X = direction.X * (float)_definition.MoveSpeed;
+        velocity.Z = direction.Z * (float)_definition.MoveSpeed;
+        Velocity = velocity;
         MoveAndSlide();
     }
 

@@ -1,5 +1,6 @@
 using Godot;
 using Rythoom.Adapter.Resources;
+using Rythoom.Core.MapGen;
 
 namespace Rythoom.Adapter.Combat;
 
@@ -8,11 +9,13 @@ namespace Rythoom.Adapter.Combat;
 /// 코어(ProtectTarget)를 지키는 디펜스 스포너였지만(폐기됨), 핵앤슬래시 전환으로
 /// 목표가 "플레이어 본인"이 됐기 때문에 스폰 위치도 플레이어를 중심으로 한 고리
 /// 구간에서 매번 다시 계산한다 — 플레이어가 맵을 돌아다녀도 항상 시야 밖 적당한
-/// 거리에서 적이 나타나게 하기 위해서다.
+/// 거리에서 적이 나타나게 하기 위해서다. 지형에 고저차가 생긴 뒤로는 스폰 높이도
+/// 고정값이 아니라 그 지점의 지면 높이(TerrainHeightField)를 샘플링해서 정한다 —
+/// 안 그러면 언덕 위/아래에서 땅에 파묻히거나 공중에 뜬 채로 스폰된다.
 ///
-/// ProceduralArena._Ready()가 장애물 배치를 끝낸 뒤 Initialize(pathGrid)를 호출해줘야
-/// 스폰이 시작된다 — 그 전에는 걸을 수 있는 영역 정보가 없어 스폰 위치를 검증할 수
-/// 없기 때문.
+/// ProceduralArena._Ready()가 장애물/지형 배치를 끝낸 뒤 Initialize(pathGrid, heightField)를
+/// 호출해줘야 스폰이 시작된다 — 그 전에는 걸을 수 있는 영역/지형 정보가 없어 스폰
+/// 위치를 검증할 수 없기 때문.
 /// </summary>
 public partial class EnemySpawner : Node3D
 {
@@ -21,18 +24,22 @@ public partial class EnemySpawner : Node3D
     [Export] public double SpawnIntervalSeconds = 3.0;
     [Export] public float SpawnRadiusMin = 14f;
     [Export] public float SpawnRadiusMax = 22f;
+    /// <summary>스폰 지점 지면 위로 띄우는 높이 — 캐릭터가 지형에 파묻히지 않도록.</summary>
+    [Export] public float SpawnGroundOffset = 0.9f;
 
     private const int MaxSpawnPositionAttempts = 8;
 
     private PackedScene _enemyScene = null!;
     private Node3D _player = null!;
     private ArenaPathGrid? _pathGrid;
+    private TerrainHeightField? _heightField;
     private double _timer;
 
-    /// <summary>ProceduralArena가 장애물 배치를 마친 뒤 호출 — 이게 불릴 때까지 스폰은 대기한다.</summary>
-    public void Initialize(ArenaPathGrid pathGrid)
+    /// <summary>ProceduralArena가 장애물/지형 배치를 마친 뒤 호출 — 이게 불릴 때까지 스폰은 대기한다.</summary>
+    public void Initialize(ArenaPathGrid pathGrid, TerrainHeightField heightField)
     {
         _pathGrid = pathGrid;
+        _heightField = heightField;
     }
 
     public override void _Ready()
@@ -45,7 +52,7 @@ public partial class EnemySpawner : Node3D
 
     public override void _Process(double delta)
     {
-        if (_pathGrid is null)
+        if (_pathGrid is null || _heightField is null)
             return;
 
         _timer -= delta;
@@ -80,10 +87,10 @@ public partial class EnemySpawner : Node3D
             float angle = (float)GD.RandRange(0.0, Mathf.Tau);
             float radius = (float)GD.RandRange(SpawnRadiusMin, SpawnRadiusMax);
             Vector3 playerPos = _player.GlobalPosition;
-            var candidate = new Vector3(
-                playerPos.X + radius * Mathf.Cos(angle),
-                0.9f,
-                playerPos.Z + radius * Mathf.Sin(angle));
+            float x = playerPos.X + radius * Mathf.Cos(angle);
+            float z = playerPos.Z + radius * Mathf.Sin(angle);
+            float groundY = (float)_heightField!.SampleHeight(x, z);
+            var candidate = new Vector3(x, groundY + SpawnGroundOffset, z);
 
             if (_pathGrid!.IsWalkable(candidate))
                 return candidate;
