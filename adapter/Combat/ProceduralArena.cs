@@ -148,10 +148,58 @@ public partial class ProceduralArena : Node3D
             }
         }
 
+        // 격자점(정점) 하나당 색을 하나만 정해서(주변 삼각형들의 정확한 경사 기준 색을
+        // 가중 평균) 써야 정점 색이 삼각형 경계를 넘어 자연스럽게 섞인다 — 예전엔
+        // 삼각형마다 세 꼭짓점에 똑같은 색을 찍어서(비인덱스 메쉬라 이웃 삼각형과 정점을
+        // 공유하지도 않음) 경계가 뚝뚝 끊기는 완전 하드엣지였다(2026-08-13 사용자 요청으로
+        // 보간 추가). 여전히 QuadTriangleSlopes(실제 삼각형 법선 기준 경사)로 각 삼각형의
+        // "정답" 색을 구한 다음 평균만 내므로, "갈색 = 실제로 걸을 수 있는 곳"이라는
+        // 정확도는 유지하면서 경계에서만 부드럽게 섞인다.
+        //
+        // 단순 개수 평균은 흙길/절벽처럼 폭이 격자 한 칸뿐인 얇은 띠를 거의 다
+        // 잔디색으로 희석시켜버렸다(그 띠의 정점은 전부 이웃 잔디 삼각형과도 맞닿아
+        // 있어서) — "기존 색이 너무 연해졌다"는 피드백(2026-08-13)을 받고, 정보가 많은
+        // (드물지만 중요한) 색일수록 가중치를 높여서 평균이 그쪽으로 더 쏠리게 했다.
+        var colorSum = new Color[res, res];
+        var weightSum = new float[res, res];
+
+        void Accumulate(int xi, int zi, Color color)
+        {
+            float weight = ColorBlendWeight(color);
+            colorSum[xi, zi] += color * weight;
+            weightSum[xi, zi] += weight;
+        }
+
+        for (int zi = 0; zi < res - 1; zi++)
+        {
+            for (int xi = 0; xi < res - 1; xi++)
+            {
+                var (slopeA, slopeB) = TerrainHeightField.QuadTriangleSlopes(
+                    heights[xi, zi], heights[xi + 1, zi], heights[xi, zi + 1], heights[xi + 1, zi + 1], step);
+                Color colorA = TriangleColor(slopeA);
+                Color colorB = TriangleColor(slopeB);
+
+                // Ta=(p00,p11,p10)
+                Accumulate(xi, zi, colorA);
+                Accumulate(xi + 1, zi + 1, colorA);
+                Accumulate(xi + 1, zi, colorA);
+                // Tb=(p00,p01,p11)
+                Accumulate(xi, zi, colorB);
+                Accumulate(xi, zi + 1, colorB);
+                Accumulate(xi + 1, zi + 1, colorB);
+            }
+        }
+
+        var vertexColor = new Color[res, res];
+        for (int zi = 0; zi < res; zi++)
+            for (int xi = 0; xi < res; xi++)
+                vertexColor[xi, zi] = weightSum[xi, zi] > 0f ? colorSum[xi, zi] / weightSum[xi, zi] : GrassColor;
+
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         // 스무스 그룹을 끄면(UINT32_MAX) 면마다 따로 노멀을 구해서 각지고 딱딱한(faceted)
-        // 로우폴리 느낌이 남 — 테라스 지형과 같이 써서 "각진 느낌"을 강조한다.
+        // 로우폴리 느낌이 남 — 테라스 지형과 같이 써서 "각진 느낌"을 강조한다. 노멀에만
+        // 영향을 주고 정점 색 보간과는 무관하다.
         st.SetSmoothGroup(uint.MaxValue);
 
         for (int zi = 0; zi < res - 1; zi++)
@@ -163,30 +211,21 @@ public partial class ProceduralArena : Node3D
                 Vector3 p01 = CellVertex(xi, zi + 1, min, step, heights);
                 Vector3 p11 = CellVertex(xi + 1, zi + 1, min, step, heights);
 
-                // TerrainHeightField의 연결성 보정과 똑같은 공식(실제 삼각형 법선 기준
-                // 경사)으로 칠해야 "갈색으로 보이는 곳 = 실제로 걸을 수 있는 곳"이 어긋나지
-                // 않는다 — 단순 모서리 높이차 비교는 대각으로 뒤틀린 칸에서 실제보다 완만하게
-                // 보일 수 있다(2026-08-13 실측으로 확인됨).
-                var (slopeA, slopeB) = TerrainHeightField.QuadTriangleSlopes(
-                    heights[xi, zi], heights[xi + 1, zi], heights[xi, zi + 1], heights[xi + 1, zi + 1], step);
-                Color colorA = TriangleColor(slopeA);
-                Color colorB = TriangleColor(slopeB);
-
                 // 감김 순서(p00,p11,p10) / (p00,p01,p11)는 평지 근사로 (B-A)x(C-A)가
                 // +Y를 향하도록 미리 검산한 순서 — 지형이 y=f(x,z) 단일값 함수라
                 // 경사가 있어도 뒤집히지 않는다.
-                st.SetColor(colorA);
+                st.SetColor(vertexColor[xi, zi]);
                 st.AddVertex(p00);
-                st.SetColor(colorA);
+                st.SetColor(vertexColor[xi + 1, zi + 1]);
                 st.AddVertex(p11);
-                st.SetColor(colorA);
+                st.SetColor(vertexColor[xi + 1, zi]);
                 st.AddVertex(p10);
 
-                st.SetColor(colorB);
+                st.SetColor(vertexColor[xi, zi]);
                 st.AddVertex(p00);
-                st.SetColor(colorB);
+                st.SetColor(vertexColor[xi, zi + 1]);
                 st.AddVertex(p01);
-                st.SetColor(colorB);
+                st.SetColor(vertexColor[xi + 1, zi + 1]);
                 st.AddVertex(p11);
             }
         }
@@ -222,6 +261,16 @@ public partial class ProceduralArena : Node3D
         if (slope <= FlatSlopeEpsilon) return GrassColor;
         if (slope <= PlayerMaxWalkableSlope) return DirtColor;
         return CliffColor;
+    }
+
+    /// <summary>정점 색 가중 평균(BuildTerrain)에서 이 색이 얼마나 "이길지" — 잔디는
+    /// 어디에나 있는 기본값이라 가중치를 낮게, 흙길/절벽은 정보량이 많은(드물지만
+    /// 중요한) 색이라 높게 잡아서, 섞이는 경계에서도 이쪽 색이 더 진하게 남는다.</summary>
+    private float ColorBlendWeight(Color color)
+    {
+        if (color == CliffColor) return 3f;
+        if (color == DirtColor) return 2f;
+        return 1f; // GrassColor
     }
 
     private void BuildBoundaryWalls()
