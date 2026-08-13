@@ -36,6 +36,16 @@ public partial class Enemy : CharacterBody3D, IDamageable
     /// 지면에 닿게 한다. EnemySpawner.SpawnGroundOffset과 같은 값으로 유지할 것.</summary>
     [Export] public float GroundOffset = 0.9f;
 
+    /// <summary>지면 높이를 따라잡는 지수 감쇠율(초당) — 예전엔 MoveSpeed(수평 이동속도,
+    /// 기본 2m/s)와 같은 속도로 선형 보정해서, 절벽 경계(SampleHeight가 순간적으로 몇
+    /// 미터씩 뛰는 지점)를 넘으면 따라잡는 데만 1초 넘게 걸려 그동안 캡슐이 새 지면보다
+    /// 낮게 남아 "땅에 푹 꺼져서 이동"하는 것처럼 보였다(2026-08-13 사용자 피드백).
+    /// MoveSpeed와 무관한 훨씬 빠른 값으로 바꾸고, 남은 높이차의 일정 비율을 프레임마다
+    /// 좁혀나가는 지수 감쇠 방식을 써서 — 작은 높낮이 차는 계속 부드럽게, 절벽처럼 큰
+    /// 차이는 훨씬 빠르게(수 미터도 0.3~0.4초 안에) 따라잡되 순간이동처럼 뚝 끊기지는
+    /// 않는다.</summary>
+    [Export] public float VerticalCatchUpRate = 8f;
+
     private HitSquashEffect _hitSquash = null!;
     private EnemyDefinition _definition = new("enemy", "Enemy", 30.0, 2.0);
     private double _health;
@@ -94,11 +104,13 @@ public partial class Enemy : CharacterBody3D, IDamageable
         MoveAndSlide();
 
         // 지형과는 물리적으로 충돌하지 않으므로(CollisionMask에서 제외) 경사를 신경 쓰지
-        // 않고 지면 높이를 따라가되, 순간이동처럼 보이지 않도록 MoveSpeed와 같은 속도로
-        // 서서히 높이를 맞춰간다 — 걸어서 오르내리는 것처럼 보이게 하는 핵심.
+        // 않고 지면 높이를 따라가되, 순간이동처럼 보이지 않도록 지수 감쇠로 서서히 높이를
+        // 맞춰간다 — 남은 높이차에 비례해 매 프레임 일정 비율만큼 좁히므로, 절벽처럼 큰
+        // 차이도 빠르게 따라잡히면서 작은 굴곡은 여전히 부드럽다(VerticalCatchUpRate 참고).
         Vector3 pos = GlobalPosition;
         float targetY = (float)_heightField.SampleHeight(pos.X, pos.Z) + GroundOffset;
-        pos.Y = Mathf.MoveToward(pos.Y, targetY, (float)_definition.MoveSpeed * (float)delta);
+        float catchUpT = 1f - Mathf.Exp(-VerticalCatchUpRate * (float)delta);
+        pos.Y = Mathf.Lerp(pos.Y, targetY, catchUpT);
         GlobalPosition = pos;
     }
 
