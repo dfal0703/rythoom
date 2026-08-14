@@ -77,6 +77,24 @@ public partial class AmmoHud : Control
     [Export] public float BoostAuraAlphaBase = 0.6f;
     [Export] public float BoostAuraAlphaPerTier = 0.15f;
 
+    /// <summary>불꽃 실루엣 가장자리 전체에서 계속 떨어져 나와 위로 흩날리다
+    /// 사라지는 작은 불똥(2026-08-14 사용자 요청: "불꽃 주위에 자연스럽게 불똥
+    /// 추가해보자" → 재수정: "거의 안 나와서 티가 안나. 위에서만 발생하지 말고
+    /// 실루엣 주변에서 나게 하고, 개수도 더 늘려줘") — 상단 40~90% 구간에서만
+    /// 태어나던 것을 실루엣 전체 높이(0~100%)의 좌/우 가장자리를 번갈아 따라
+    /// 태어나도록 바꿨고, 개수/크기도 눈에 띄게 키웠다.</summary>
+    [Export] public Color BoostEmberColorA = new(1f, 0.5f, 0.08f, 1f);
+    [Export] public Color BoostEmberColorB = new(1f, 0.85f, 0.3f, 1f);
+    [Export] public float BoostEmberRadius = 1.5f;
+    [Export] public float BoostEmberRadiusPerTier = 0.35f;
+    [Export] public float BoostEmberRiseHeight = 14f;
+    [Export] public float BoostEmberRiseHeightPerTier = 6f;
+    [Export] public float BoostEmberSwayAmount = 3f;
+    [Export] public float BoostEmberCycleSeconds = 1.1f;
+    /// <summary>불똥이 태어나는 자리가 실루엣 가장자리에서 좀 더 벗어나 보이도록
+    /// 더하는 여유(px) — 0이면 정확히 가장자리 선 위에서만 태어난다.</summary>
+    [Export] public float BoostEmberEdgeMargin = 1.5f;
+
     /// <summary>불꽃 실루엣의 폭 비율 제어점 — (높이 비율 0~1, 그 높이에서의 반폭
     /// 비율). 기저(0.0)는 어느 정도 폭이 있다가 살짝 위(0.15)에서 가장 넓어지고
     /// (몸통), 끝(1.0)은 0으로 좁아져 뾰족하게 마무리된다 — 전형적인 촛불/횃불
@@ -227,6 +245,63 @@ public partial class AmmoHud : Control
             DrawFlameLick(basePos + new Vector2(offsetX, 0f),
                 height * (1f - lick * 0.1f) * breathe, width * (1f - lick * 0.12f),
                 now, phaseSeed, alphaIntensity, BoostFlameColorBase, BoostFlameColorTip);
+        }
+
+        DrawEmbers(basePos, height, width, tier, now);
+    }
+
+    /// <summary>불꽃 실루엣의 폭 비율(FlameProfile)을 hi(0~1) 임의 지점에 대해
+    /// 선형보간으로 구한다 — DrawEmbers가 "실루엣 가장자리"를 정확히 따라
+    /// 불똥을 태어나게 하는 데 쓴다(제어점 사이는 폴리곤도 곡선으로 그리지만,
+    /// 불똥 스폰 위치 계산은 이 정도 근사로 충분하다).</summary>
+    private static float FlameWidthRatioAt(float hi)
+    {
+        for (int i = 0; i < FlameProfile.Length - 1; i++)
+        {
+            var (hiA, ratioA) = FlameProfile[i];
+            var (hiB, ratioB) = FlameProfile[i + 1];
+            if (hi <= hiB || i == FlameProfile.Length - 2)
+            {
+                float t = Mathf.Clamp((hi - hiA) / Mathf.Max(hiB - hiA, 0.0001f), 0f, 1f);
+                return Mathf.Lerp(ratioA, ratioB, t);
+            }
+        }
+        return 0f;
+    }
+
+    /// <summary>불꽃 실루엣 가장자리 전체(기저~끝, 좌/우 번갈아)에서 태어나 위로
+    /// 계속 흩날리며 옅어지다 사라지고, 다시 처음부터 반복한다(DrawSmokeEffect와
+    /// 같은 위상 순환 방식) — 불꽃 자체의 흔들림과는 별개로 독립 흔들려서
+    /// 살아있는 불에서 튀는 것처럼 보이게 한다(2026-08-14 재수정: "위에서만
+    /// 발생하지 말고 실루엣 주변에서 나게 하고, 개수도 더 늘려줘" — 태어나는
+    /// 위치를 상단 40~90%에서 실루엣 전체(0~100%) 가장자리로 넓혔다). 개수/
+    /// 치솟는 높이/크기가 강화 단계에 비례해서 커진다.</summary>
+    private void DrawEmbers(Vector2 basePos, float flameHeight, float flameWidth, int tier, double now)
+    {
+        int emberCount = 6 + tier * 4; // 1강=10개, 2강=14개, 3강=18개.
+        float riseHeight = BoostEmberRiseHeight + tier * BoostEmberRiseHeightPerTier;
+        float radius = BoostEmberRadius + tier * BoostEmberRadiusPerTier;
+        float alphaScale = Mathf.Min(1f, BoostAuraAlphaBase + tier * BoostAuraAlphaPerTier);
+
+        for (int i = 0; i < emberCount; i++)
+        {
+            double phaseSeed = i * 1.9;
+            float phase = (float)((now / BoostEmberCycleSeconds + (double)i / emberCount) % 1.0);
+
+            // 실루엣 전체 높이(0~100%)를 따라 좌/우 가장자리를 번갈아 태어난다 —
+            // 황금비로 i마다 다른 hi 위치에 고르게 흩어지게 한다.
+            float spawnHi = (float)((i * 0.618) % 1.0);
+            float edgeHalfWidth = flameWidth * 0.5f * FlameWidthRatioAt(spawnHi);
+            float side = (i % 2 == 0) ? 1f : -1f;
+            float spawnX = side * (edgeHalfWidth + BoostEmberEdgeMargin);
+            Vector2 spawn = basePos + new Vector2(spawnX, -spawnHi * flameHeight);
+
+            float xJitter = Flicker(now * 1.6 + phaseSeed + phase * 3f) * BoostEmberSwayAmount;
+            Vector2 offset = new(xJitter, -phase * riseHeight);
+
+            float r = Mathf.Lerp(radius, radius * 0.3f, phase);
+            Color color = BoostEmberColorA.Lerp(BoostEmberColorB, phase) with { A = (1f - phase) * alphaScale };
+            DrawCircle(spawn + offset, r, color);
         }
     }
 

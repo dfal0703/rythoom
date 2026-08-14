@@ -8,7 +8,8 @@ namespace Rythoom.Adapter.Player;
 
 /// <summary>
 /// InputBuffer(Autoload)가 감지한 클릭 시그널을 받아 눈금(정박/엇박)에서 벗어난
-/// 정도로 등급(Perfect/Great/Good/Miss)을 매기고, 그 등급에 따라 두 갈래로 처리한다.
+/// 정도로 등급(Perfect/Great/Miss — 2026-08-14 재수정: "good를 없애자"로 Good 폐지)을
+/// 매기고, 그 등급에 따라 두 갈래로 처리한다.
 ///
 /// 판정창은 고정 ms가 아니라 BPM 비례(SlotTimingWindow.FromBeatRatios, 눈금 간
 /// 최대 도달 가능 오차에 대한 비율)로 정한다 — 무기 BPM이 올라갈수록(예: 레이저건)
@@ -64,8 +65,12 @@ public partial class PlayerCombat : Node
     /// <summary>눈금 간 최대 도달 가능 오차(secondsPerBeat / 16) 대비 비율(0~1).
     /// 1을 넘으면 그 등급이 사실상 항상 나와버리니 넘기지 말 것 — SlotTimingWindow.FromBeatRatios 참고.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public double PerfectToleranceRatio = 0.35;
-    [Export(PropertyHint.Range, "0,1,0.01")] public double GreatToleranceRatio = 0.60;
-    [Export(PropertyHint.Range, "0,1,0.01")] public double GoodToleranceRatio = 0.90;
+    /// <summary>Miss가 되는 경계 — 2026-08-14 재수정: "good를 없애자... miss 비율은
+    /// 그대로" 요청으로 예전 GoodToleranceRatio(0.90) 값을 그대로 물려받았다. Good
+    /// 등급 자체는 폐지됐지만(Perfect/Great/Miss 3단계), 그 경계였던 값은 그대로
+    /// Miss 판정 기준으로 남아 있다 — 즉 Miss가 나오는 시점은 하나도 안 바뀌었고,
+    /// 예전에 "Good"이었던 범위가 이제 전부 "Great"로 흡수됐을 뿐이다.</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")] public double GreatToleranceRatio = 0.90;
 
     /// <summary>눈금 하나 간격(secondsPerBeat / TickCount) 대비 비율(0~1) — 우클릭
     /// 차지 공격을 이보다 짧게 눌렀다 떼면 차지가 미완성으로 무산된다(발동 안 함).
@@ -265,7 +270,7 @@ public partial class PlayerCombat : Node
         double offsetSeconds = LabelOffsetSeconds(measureLabel, slot);
         var timingWindow = SlotTimingWindow.FromBeatRatios(
             _conductor.SecondsPerBeat, SheetMusic.TickCount,
-            PerfectToleranceRatio, GreatToleranceRatio, GoodToleranceRatio);
+            PerfectToleranceRatio, GreatToleranceRatio);
         var grade = timingWindow.Grade(offsetSeconds);
         EmitSignal(SignalName.JudgmentMade, weaponId, grade.ToString());
 
@@ -307,7 +312,7 @@ public partial class PlayerCombat : Node
         double offsetSeconds = LabelOffsetSeconds(measureLabel, slot);
         var timingWindow = SlotTimingWindow.FromBeatRatios(
             _conductor.SecondsPerBeat, SheetMusic.TickCount,
-            PerfectToleranceRatio, GreatToleranceRatio, GoodToleranceRatio);
+            PerfectToleranceRatio, GreatToleranceRatio);
         var grade = timingWindow.Grade(offsetSeconds);
         EmitSignal(SignalName.JudgmentMade, weaponId, grade.ToString());
 
@@ -380,7 +385,7 @@ public partial class PlayerCombat : Node
         double offsetSeconds = LabelOffsetSeconds(releaseLabel, lastFilled);
         var timingWindow = SlotTimingWindow.FromBeatRatios(
             _conductor.SecondsPerBeat, SheetMusic.TickCount,
-            PerfectToleranceRatio, GreatToleranceRatio, GoodToleranceRatio);
+            PerfectToleranceRatio, GreatToleranceRatio);
         var grade = timingWindow.Grade(offsetSeconds);
         _measureOffsets[lastFilled] = offsetSeconds;
 

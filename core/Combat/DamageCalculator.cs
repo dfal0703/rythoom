@@ -19,12 +19,12 @@ public static class DamageCalculator
     /// <summary>판정 등급에 따른 데미지 배율 — 2026-08-14 사용자 요청으로 "판정에
     /// 상관없이 아무때나 눌러도 발사"하도록 바뀌면서, 예전처럼 Miss면 아예 발사를
     /// 막는 대신 이 배율로 약하게나마 항상 맞게 했다. 판정에 가까울수록(Perfect에
-    /// 가까울수록) 배율이 높아진다 — 리듬 정확도가 여전히 의미 있게 남도록.</summary>
+    /// 가까울수록) 배율이 높아진다 — 리듬 정확도가 여전히 의미 있게 남도록.
+    /// Good 등급은 폐지되어(2026-08-14 재수정: "good를 없애자") Great로 흡수됐다.</summary>
     public static double GradeDamageMultiplier(InputGrade grade) => grade switch
     {
         InputGrade.Perfect => 1.5,
         InputGrade.Great => 1.2,
-        InputGrade.Good => 1.0,
         InputGrade.Miss => 0.5,
         _ => 1.0,
     };

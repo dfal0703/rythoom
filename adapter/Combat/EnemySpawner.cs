@@ -24,8 +24,10 @@ public partial class EnemySpawner : Node3D
     [Export] public double SpawnIntervalSeconds = 3.0;
     [Export] public float SpawnRadiusMin = 14f;
     [Export] public float SpawnRadiusMax = 22f;
-    /// <summary>스폰 지점 지면 위로 띄우는 높이 — 캐릭터가 지형에 파묻히지 않도록.</summary>
-    [Export] public float SpawnGroundOffset = 0.9f;
+    /// <summary>스폰 지점 지면 위로 띄우는 높이 — 캐릭터가 지형에 파묻히지 않도록.
+    /// Enemy.GroundOffset과 같은 값으로 유지할 것(2026-08-14 재수정: 캡슐→박스
+    /// 콜라이더 교체로 0.9 → 0.5).</summary>
+    [Export] public float SpawnGroundOffset = 0.5f;
 
     private const int MaxSpawnPositionAttempts = 8;
 

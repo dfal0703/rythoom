@@ -105,8 +105,22 @@ public sealed class SkillCaster
     private const float ShotgunImpactLaunchSpeed = 18f;
 
     /// <summary>발사 순간 플레이어 위치에 퍼지는 충격파 이펙트(ShockwaveEffect)의
-    /// 최종 반경(m, 2026-08-14 사용자 요청: "발사시 충격파가 퍼지는 이펙트 만들어줘").</summary>
-    private const float ShotgunImpactShockwaveRadius = 3f;
+    /// 최종 반경(m, 2026-08-14 사용자 요청: "발사시 충격파가 퍼지는 이펙트 만들어줘"
+    /// → 재수정: "충격파 크기 조금만 키워주고", 3 → 4 → "충격탄 범위 1칸만 더
+    /// 늘려주라", 4 → 5).</summary>
+    private const float ShotgunImpactShockwaveRadius = 5f;
+
+    /// <summary>충격파가 반경 안 몬스터에게 주는 데미지(2026-08-14 사용자 요청:
+    /// "충격파에 조금의 데미지" → "2정도의 데미지") — 판정/차지/산탄 강화와 무관한
+    /// 고정값. 반경 안 몬스터를 충격파 중심(플레이어 위치)으로 끌어당기는 효과
+    /// (Enemy.Pull)도 데미지와 함께 건다.</summary>
+    private const double ShotgunImpactShockwaveDamage = 2.0;
+
+    /// <summary>충격파에 끌려오는 몬스터의 이동 속도(m/s) — PullDuration(Enemy.cs,
+    /// 0.5초) 동안 이 속도로 충격파 중심을 향해 끌려온다(2026-08-14 재수정:
+    /// "끌어당김 효과 더 강하게" — 14 → 26, PullDuration도 0.35 → 0.5초로 늘려서
+    /// 더 멀리, 더 확실하게 중앙까지 끌려오게 했다).</summary>
+    private const float ShotgunImpactPullSpeed = 26f;
 
     /// <summary>다음 자동 연사가 나갈 시각(Conductor.SongPositionSeconds 기준) —
     /// Tick()이 매 프레임 이 시각을 지났는지만 확인한다.</summary>
@@ -231,7 +245,7 @@ public sealed class SkillCaster
     /// 상태(TODO 로그만 찍고 아무 것도 스폰하지 않음) — WeaponDefinition.Kind가
     /// 늘어나도 이 switch 하나만 채우면 되게 해뒀다.
     ///
-    /// grade는 판정 등급(Perfect/Great/Good/Miss) — 2026-08-14 사용자 요청으로
+    /// grade는 판정 등급(Perfect/Great/Miss) — 2026-08-14 사용자 요청으로
     /// "판정에 상관없이 아무때나 눌러도 발사"하게 바뀌면서, Miss라도 항상 이 메서드가
     /// 호출된다. 대신 DamageCalculator.GradeDamageMultiplier로 판정에 가까울수록
     /// 데미지가 커지게 해서 정확도가 여전히 의미 있게 남는다.</summary>
@@ -342,7 +356,11 @@ public sealed class SkillCaster
     /// 배율을 곱하므로 차지로 쏜 지뢰탄은 두 보너스가 함께 반영된다(2026-08-14
     /// 사용자 요청: "충전된 지뢰탄도 차지에 의한 영향을 받아야 해"). 펠릿 각각은
     /// ShotgunMine — 적을 직접 맞히면 즉시 터지고, 빗나가면 그 자리에 착지해
-    /// 잠깐 뒤 무장되는 근접신관 지뢰가 된다.</summary>
+    /// 잠깐 뒤 무장되는 근접신관 지뢰가 된다.
+    ///
+    /// (2026-08-14 재수정: "기존의 바닥을 볼수록 지뢰탄 더 퍼지는거 없애줘" —
+    /// 바닥을 겨눌 때 스프레드가 추가로 넓어지던 동작을 제거하고, 조준 각도와
+    /// 무관하게 항상 같은 스프레드로 나가도록 되돌렸다.)</summary>
     private void FireShotgunMines(WeaponDefinition weapon, double damagePerPellet, int basePelletCount)
     {
         var camera = _controller.Camera;
@@ -474,9 +492,11 @@ public sealed class SkillCaster
     /// (FpsController.LaunchImpact). "바라보는 방향"은 발사 순간의 카메라 정면을
     /// 기준으로 한 번만 계산 — 비행 중 시점을 돌려도 이미 정해진 궤적은 안
     /// 바뀐다(사용자 지정: "바라보는 방향과 반대 방향으로 날아감"). 발사와 동시에
-    /// 플레이어 발밑에서 충격파가 퍼지는 이펙트(ShockwaveEffect)를 스폰한다
-    /// (2026-08-14 사용자 요청: "발사시 충격파가 퍼지는 이펙트 만들어줘") — 데미지와는
-    /// 무관한 순수 시각 효과.</summary>
+    /// 플레이어 발밑에서 충격파가 퍼지는 이펙트(ShockwaveEffect)를 스폰하고
+    /// (2026-08-14 사용자 요청: "발사시 충격파가 퍼지는 이펙트 만들어줘"), 그
+    /// 반경 안 "monster" 그룹 전부에 고정 데미지(ShotgunImpactShockwaveDamage)를
+    /// 주면서 충격파 중심(플레이어 위치)으로 끌어당긴다(재수정: "충격파에 조금의
+    /// 데미지와 함께, 충격파 크기만큼의 범위의 몹을 중앙으로 모으는 효과").</summary>
     private void ActivateShotgunImpact()
     {
         if (!_gameManager.TryGetWeapon("shotgun", out WeaponDefinition weapon))
@@ -490,8 +510,30 @@ public sealed class SkillCaster
         FireShotgunPellets(weapon, boosted, weapon.PelletCount);
 
         _controller.LaunchImpact(-forward * ShotgunImpactLaunchSpeed);
-        ShockwaveEffectSpawner.Spawn(_controller, _controller.GlobalPosition, ShotgunImpactShockwaveRadius);
+
+        Vector3 shockwaveCenter = _controller.GlobalPosition;
+        ShockwaveEffectSpawner.Spawn(_controller, shockwaveCenter, ShotgunImpactShockwaveRadius);
+        ApplyShockwavePull(shockwaveCenter, weapon.Id);
+
         GD.Print("[SkillCaster] 충격탄 발동! 반동으로 튕겨나갑니다.");
+    }
+
+    /// <summary>충격파 반경 안 "monster" 그룹 전부에 고정 데미지를 주고
+    /// (Enemy.TakeDamage) 충격파 중심으로 끌어당긴다(Enemy.Pull).</summary>
+    private void ApplyShockwavePull(Vector3 center, string weaponId)
+    {
+        foreach (Node node in _controller.GetTree().GetNodesInGroup("monster"))
+        {
+            if (node is not Node3D body)
+                continue;
+            if (body.GlobalPosition.DistanceTo(center) > ShotgunImpactShockwaveRadius)
+                continue;
+
+            if (body is IDamageable damageable)
+                damageable.TakeDamage(ShotgunImpactShockwaveDamage, weaponId);
+            if (body is Enemy enemy)
+                enemy.Pull(center, ShotgunImpactPullSpeed);
+        }
     }
 
     /// <summary>조준선이 바닥과 맞닿는 지점을 레이캐스트로 찾아 그 자리에

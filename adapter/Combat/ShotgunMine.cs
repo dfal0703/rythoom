@@ -27,11 +27,31 @@ namespace Rythoom.Adapter.Combat;
 /// 통과해버리고 MaxFlightSeconds 뒤 지면 아래 허공에서 "착지" 처리됐다. shotgun_mine.
 /// tscn에서 collision_mask = 3(장애물+지형)으로 고쳐서 실제 지형 표면에 닿는 순간
 /// Land()가 걸리게 했다.
+///
+/// 재수정(2026-08-14, "지뢰탄이 허공에서 최대거리에 도달해 점착되는 현상 고쳐주고,
+/// 포물선으로 빠르게 떨어지도록 해줘"):
+/// 1) 예전엔 방향×Speed로 직선 등속 비행만 하다가 MaxFlightSeconds가 지나면
+///    "아무것도 못 맞혀도" Land()를 불러 그 순간 떠 있던 허공 자리를 그대로
+///    "착지"로 취급했다 — 그래서 뭔가에 부딪히기 전에 시간이 다 되면 허공에 등등
+///    떠서 붙어버리는 것처럼 보였다. 이제 시간 초과는 Land()가 아니라 QueueFree()로
+///    바꿔서, 아무것도 못 맞혔으면 그냥 조용히 사라진다(Projectile.MaxLifetime과
+///    같은 방식) — "착지"는 오직 실제로 뭔가에 부딪혔을 때만 일어난다.
+/// 2) 직선 등속 비행에 중력(FallGravity)을 더해 진짜 포물선 궤적으로 날아가게 했다 —
+///    비행 시작 시 Direction×Speed를 초기 속도로 삼고, 매 프레임 Velocity.Y에서
+///    FallGravity×delta를 깎는다. FallGravity를 일반 캐릭터보다 확 크게(30) 잡아서
+///    "빠르게 떨어지는" 박격포탄 같은 느낌을 낸다(사실적인 낙하가 아니라 의도적인
+///    과장 — 사용자 지정: "포물선으로 빠르게 떨어지도록").
 /// </summary>
 public partial class ShotgunMine : Area3D
 {
     [Export] public float Speed = 26f;
-    [Export] public float MaxFlightSeconds = 1.2f;
+    /// <summary>포물선 낙하 가속도 — 일반 캐릭터 중력(20)보다 크게 잡아서 지뢰가
+    /// 빠르게 뚝 떨어지는 느낌을 낸다(2026-08-14 사용자 요청: "포물선으로 빠르게
+    /// 떨어지도록 해줘").</summary>
+    [Export] public float FallGravity = 30f;
+    /// <summary>이 시간 안에 아무것도 못 맞히면 그냥 사라진다(QueueFree) — 예전엔
+    /// 이 시점에 Land()를 불러 허공에 "착지"한 것처럼 붙어버리는 버그가 있었다.</summary>
+    [Export] public float MaxFlightSeconds = 2.0f;
     [Export] public float ArmDelaySeconds = 0.35f;
     /// <summary>착지 후 아무도 안 걸렸을 때 스스로 사라지기까지의 시간 — 2026-08-14
     /// 재수정: 8초 → 24초(기존 대비 3배, 사용자 지정).</summary>
@@ -46,6 +66,7 @@ public partial class ShotgunMine : Area3D
     public double Damage { get; private set; }
     public string WeaponId { get; private set; } = "";
 
+    private Vector3 _velocity;
     private float _flightElapsed;
     private bool _landed;
     private float _landedElapsed;
@@ -61,6 +82,7 @@ public partial class ShotgunMine : Area3D
     public override void _Ready()
     {
         BodyEntered += OnBodyEntered;
+        _velocity = Direction * Speed;
 
         if (HasNode(IconPath) && GetNode(IconPath) is Sprite3D icon)
             SpriteBillboard.ApplyTo(icon, PlaceholderSprite.OrbTexture, MineColor);
@@ -70,10 +92,12 @@ public partial class ShotgunMine : Area3D
     {
         if (!_landed)
         {
-            GlobalPosition += Direction * Speed * (float)delta;
+            _velocity.Y -= FallGravity * (float)delta;
+            GlobalPosition += _velocity * (float)delta;
+
             _flightElapsed += (float)delta;
             if (_flightElapsed >= MaxFlightSeconds)
-                Land();
+                QueueFree(); // 뭔가에 부딪히기 전에 시간 초과 — 허공에 "착지"하지 않고 그냥 사라진다.
             return;
         }
 
