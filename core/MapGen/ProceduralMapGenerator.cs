@@ -37,9 +37,13 @@ public sealed class ProceduralMapGenerator
     /// targetCount에 못 미쳐도(장애물이 빽빽해서 더 못 넣는 경우) maxAttempts에서 멈춘다.
     /// heightField/maxSlope를 주면 그 지점 경사가 maxSlope를 넘는 곳(언덕 사면)은 후보에서
     /// 제외한다 — 나무 등 장애물이 평지에만 나게 하기 위해서(2026-08-13 사용자 요청).
-    /// 경사 검사로 후보가 더 많이 걸러지는 만큼 기본 maxAttempts를 이전보다 넉넉히 잡았다.</summary>
+    /// cliffMargin(&gt;0)을 주면 절벽 경계(청크 단이 다르고 램프가 아닌 경계)에서 그 거리
+    /// 안쪽인 후보도 제외한다 — 장애물의 시각적 크기가 물리 반경보다 커서(Adapter의
+    /// TreeVisualScale) SlopeAt만으로는 나무가 절벽에 걸쳐 보이는 걸 못 막기 때문이다
+    /// (2026-08-14 사용자 요청). 호출 쪽이 스프라이트 절반 폭 정도를 넘겨줘야 한다.
+    /// 경사/절벽 검사로 후보가 더 많이 걸러지는 만큼 기본 maxAttempts를 넉넉히 잡았다.</summary>
     public List<ObstaclePlacement> Generate(int seed, int targetCount, TerrainHeightField? heightField = null,
-        double maxSlope = double.MaxValue, int maxAttempts = 8000)
+        double maxSlope = double.MaxValue, double cliffMargin = 0, int maxAttempts = 8000)
     {
         var rng = new Random(seed);
         var placements = new List<ObstaclePlacement>(targetCount);
@@ -58,6 +62,9 @@ public sealed class ProceduralMapGenerator
                 continue;
 
             if (heightField is not null && heightField.SlopeAt(x, z) > maxSlope)
+                continue;
+
+            if (heightField is not null && heightField.IsNearCliffEdge(x, z, cliffMargin))
                 continue;
 
             placements.Add(new ObstaclePlacement(x, z, ObstacleRadius));

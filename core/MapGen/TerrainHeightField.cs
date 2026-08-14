@@ -165,6 +165,47 @@ public sealed class TerrainHeightField
         return Math.Max(dx, dz) / delta;
     }
 
+    /// <summary>이 지점이 절벽 경계(단이 다르고 램프로 승격되지 않아 청크 경계에서 뚝
+    /// 끊기는 경계)에서 margin 거리 안쪽인지. SlopeAt은 트리 "밑동" 한 점의 국소 경사만
+    /// 보므로, 밑동 자체는 평지라도 절벽 바로 옆이면 통과했다 — 나무 빌보드 스프라이트의
+    /// 시각적 폭이 충돌 반경(ObstacleRadius)보다 훨씬 커서(ProceduralArena.TreeVisualScale
+    /// 참고) 절벽에 걸쳐 보이는 문제가 있었다(2026-08-14 사용자 요청). 청크 경계까지의
+    /// 실제 거리를 직접 재서, 호출 쪽이 나무의 시각적 반경만큼 margin을 주면 캐노피가
+    /// 절벽을 넘어가지 않게 보장한다.</summary>
+    public bool IsNearCliffEdge(double worldX, double worldZ, double margin)
+    {
+        if (margin <= 0.0)
+            return false;
+
+        int cx = ChunkIndex(worldX);
+        int cz = ChunkIndex(worldZ);
+        double chunkMinX = _min + cx * _chunkSize;
+        double chunkMinZ = _min + cz * _chunkSize;
+        double chunkMaxX = chunkMinX + _chunkSize;
+        double chunkMaxZ = chunkMinZ + _chunkSize;
+
+        if (IsCliffEast(cx, cz) && chunkMaxX - worldX < margin) return true;
+        if (IsCliffWest(cx, cz) && worldX - chunkMinX < margin) return true;
+        if (IsCliffNorth(cx, cz) && chunkMaxZ - worldZ < margin) return true;
+        if (IsCliffSouth(cx, cz) && worldZ - chunkMinZ < margin) return true;
+        return false;
+    }
+
+    /// <summary>(cx,cz) 청크의 동/서/남/북 경계 각각이 절벽인지 — 이웃 청크와 단이 다르고
+    /// 그 경계가 램프로 승격되지 않았으면 절벽이다(SampleHeight에서 보간이 적용되지 않는
+    /// 경계와 동일한 조건).</summary>
+    private bool IsCliffEast(int cx, int cz) =>
+        cx + 1 < _chunksPerSide && _tier[cx, cz] != _tier[cx + 1, cz] && !_rampEast[cx, cz];
+
+    private bool IsCliffWest(int cx, int cz) =>
+        cx - 1 >= 0 && _tier[cx, cz] != _tier[cx - 1, cz] && !_rampEast[cx - 1, cz];
+
+    private bool IsCliffNorth(int cx, int cz) =>
+        cz + 1 < _chunksPerSide && _tier[cx, cz] != _tier[cx, cz + 1] && !_rampNorth[cx, cz];
+
+    private bool IsCliffSouth(int cx, int cz) =>
+        cz - 1 >= 0 && _tier[cx, cz] != _tier[cx, cz - 1] && !_rampNorth[cx, cz - 1];
+
     /// <summary>이 칸(격자 한 변 길이 step)의 실제 렌더링되는 두 삼각형
     /// (Ta=(p00,p11,p10), Tb=(p00,p01,p11) — ProceduralArena.BuildTerrain과 동일한 대각선
     /// 분할) 각각의 경사(수평/수직 비율)를 계산한다.</summary>

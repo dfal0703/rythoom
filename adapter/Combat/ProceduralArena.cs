@@ -125,7 +125,11 @@ public partial class ProceduralArena : Node3D
             MaxAdjacentTierJump, PlayerMaxWalkableSlope, SafeZoneRadius, TerrainNoiseScale, BonusRampRatio);
 
         var generator = new ProceduralMapGenerator(ArenaHalfSize, SafeZoneRadius, MinObstacleSpacing, ObstacleRadius);
-        var obstacles = generator.Generate(seed, ObstacleCount, HeightField, ObstacleMaxSlope);
+        // 나무 캐노피(빌보드 스프라이트)의 시각적 절반 폭 — BuildObstacles와 동일한 공식
+        // (radius*2.2f가 높이, 거기에 TreeVisualScale을 곱한 게 스프라이트 세로/가로 크기).
+        // 이 폭만큼 절벽 경계에서 떨어뜨려야 캐노피가 절벽에 걸쳐 보이지 않는다.
+        float treeVisualHalfWidth = ObstacleRadius * 2.2f * TreeVisualScale / 2f;
+        var obstacles = generator.Generate(seed, ObstacleCount, HeightField, ObstacleMaxSlope, treeVisualHalfWidth);
 
         BuildTerrain();
         BuildBoundaryWalls();
