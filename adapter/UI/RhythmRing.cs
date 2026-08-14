@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Combat;
 using Rythoom.Adapter.Player;
+using Rythoom.Core.Combat;
 
 namespace Rythoom.Adapter.UI;
 
@@ -27,6 +29,13 @@ namespace Rythoom.Adapter.UI;
 /// 플래시와 같은 순간, 같은 색으로 "지금 콤보가 성공했다"를 화면에 크게 알려준다.
 /// PlayerCombat.ComboFailed가 오면(뭔가 치긴 쳤는데 어떤 악보와도 안 맞았을 때) 같은
 /// 자리가 빨간색으로 번쩍여서 "이번 마디는 실패"를 알려준다.
+///
+/// 장착 무기에 실제로 등록된 콤보가 하나라도 있으면(WeaponSheetMusicLibrary) 진한
+/// 검은색 테두리 마름모를 그려서 콤보 판정이 시작되는 자리를 보여준다(2026-08-14
+/// 사용자 요청 — SheetMusicPanel의 미리보기 슬롯에도 같은 표시가 있다). 이 표시는
+/// 항상 0번째 눈금(상단 꼭짓점, 정박 0박) 고정이다(2026-08-14 재수정: "판정이
+/// 0번째 칸에서 시작되기 때문, 악보별로 달라지는게 아니야") — 어떤 콤보의 첫
+/// 노트가 실제로 몇 번째 칸이든 무관, 마디 판정 자체가 항상 0번째 칸부터 돈다.
 /// </summary>
 public partial class RhythmRing : Control
 {
@@ -41,13 +50,19 @@ public partial class RhythmRing : Control
     [Export] public Color ComboFailColor = new(0.95f, 0.25f, 0.25f, 0.45f);
     [Export] public float ComboFlashRadius = 160f;
     [Export] public float ComboFlashDuration = 0.35f;
+    /// <summary>콤보 시작점 표시용 진한 테두리 마름모 — SheetMusicPanel의
+    /// StartMarker*와 같은 자리.</summary>
+    [Export] public Color StartMarkerColor = new(0.05f, 0.05f, 0.05f, 1f);
+    [Export] public float StartMarkerRadius = 9f;
+    [Export] public float StartMarkerBorderWidth = 2.5f;
 
     private Conductor _conductor = null!;
+    private GameManager _gameManager = null!;
     private PlayerCombat _combat = null!;
     private readonly List<(float LabelPosition, Color Color)> _trail = new();
 
     /// <summary>끝난(뗐거나 강제 종료된) 롱노트의 시작~끝 구간. 누르는 동안의 잔상은
-    /// _Draw()에서 PlayerCombat.HeldElementId를 폴링해 매 프레임 다시 그리지만,
+    /// _Draw()에서 PlayerCombat.HeldWeaponId를 폴링해 매 프레임 다시 그리지만,
     /// 뗀 뒤에는 그 방법으로 더 이상 그릴 수 없으므로 — 뗀 순간의 구간을 여기 얼려서
     /// 담아두고 마디가 끝날 때까지(_trail과 같은 시점) 계속 그려준다.</summary>
     private readonly List<(float From, float To, Color Color)> _holdTrails = new();
@@ -59,6 +74,7 @@ public partial class RhythmRing : Control
     {
         MouseFilter = MouseFilterEnum.Ignore;
         _conductor = GetNode<Conductor>("/root/Conductor");
+        _gameManager = GetNode<GameManager>("/root/GameManager");
         _combat = GetNode<PlayerCombat>("%Combat");
         _combat.JudgmentMade += OnJudgmentMade;
         _combat.ComboMatched += OnComboMatched;
@@ -76,14 +92,14 @@ public partial class RhythmRing : Control
         _conductor.MeasureTail -= OnMeasureTail;
     }
 
-    private void OnJudgmentMade(string elementId, string grade)
+    private void OnJudgmentMade(string weaponId, string grade)
     {
-        _trail.Add((LabelPosition(), ElementColor.For(elementId)));
+        _trail.Add((LabelPosition(), ElementColor.For(weaponId)));
     }
 
-    private void OnHoldNoteEnded(string elementId, double startLabel, double endLabel, string grade)
+    private void OnHoldNoteEnded(string weaponId, double startLabel, double endLabel, string grade)
     {
-        _holdTrails.Add(((float)startLabel, (float)endLabel, ElementColor.For(elementId)));
+        _holdTrails.Add(((float)startLabel, (float)endLabel, ElementColor.For(weaponId)));
     }
 
     private void OnComboMatched(string skillId) => Flash(ComboSuccessColor);
@@ -142,6 +158,9 @@ public partial class RhythmRing : Control
             DrawLine(mid - normal * TickLength / 2f, mid + normal * TickLength / 2f, RingColor, 2f);
         }
 
+        if (HasAnyCombo())
+            DrawStartMarker(corners[0]);
+
         foreach (var (labelPosition, color) in _trail)
             DrawCircle(PositionOnPerimeter(corners, labelPosition), TrailRadius, color);
 
@@ -149,9 +168,9 @@ public partial class RhythmRing : Control
         foreach (var (from, to, color) in _holdTrails)
             DrawHoldTrail(corners, from, to, color);
 
-        // 지금 누르고 있는 롱노트 — 매 프레임 지금 위치까지 다시 그려서 살아있게.
-        if (_combat.HeldElementId is { } heldElementId)
-            DrawHoldTrail(corners, (float)_combat.HeldStartLabel, (float)LabelPosition(), ElementColor.For(heldElementId));
+        // 지금 차지 중인 우클릭 — 매 프레임 지금 위치까지 다시 그려서 살아있게.
+        if (_combat.HeldWeaponId is { } heldWeaponId)
+            DrawHoldTrail(corners, (float)_combat.HeldStartLabel, (float)LabelPosition(), ElementColor.For(heldWeaponId));
 
         Vector2 markerPos = PositionOnPerimeter(corners, (float)LabelPosition());
         DrawCircle(markerPos, MarkerRadius, MarkerColor);
@@ -177,6 +196,24 @@ public partial class RhythmRing : Control
     }
 
     private float LabelPosition() => (float)_conductor.GetMeasureLabel();
+
+    /// <summary>장착 무기에 실제로 뭔가 있는(IsEmpty가 아닌) 콤보 악보가 하나라도
+    /// 등록돼 있는지 — 있어야만 시작점 마커를 그린다(콤보가 아예 없는 무기라면
+    /// "시작점"이라는 개념 자체가 의미 없으므로).</summary>
+    private bool HasAnyCombo()
+    {
+        var preset = WeaponSheetMusicLibrary.Find(_gameManager.EquippedWeaponId);
+        return preset is not null && preset.Slots.Any(sheet => !sheet.IsEmpty);
+    }
+
+    /// <summary>콤보 시작 눈금 위에 진한 검은색 테두리 마름모를 겹쳐 그린다 —
+    /// SheetMusicPanel.DrawStartMarker와 같은 표시(2026-08-14 사용자 요청).</summary>
+    private void DrawStartMarker(Vector2 position)
+    {
+        Vector2[] marker = DiamondGeometry.BuildCorners(position, StartMarkerRadius);
+        Vector2[] outline = { marker[0], marker[1], marker[2], marker[3], marker[0] };
+        DrawPolyline(outline, StartMarkerColor, StartMarkerBorderWidth);
+    }
 
     /// <summary>labelPosition은 0 이상 corners.Length 미만 — 정수부가 지나온 변의
     /// 인덱스, 소수부가 그 변 위에서의 진행률.</summary>

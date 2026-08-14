@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Core.Combat;
@@ -10,21 +11,40 @@ namespace Rythoom.Adapter.Player;
 /// 정도로 등급(Perfect/Great/Good/Miss)을 매기고, 그 등급에 따라 두 갈래로 처리한다.
 ///
 /// 판정창은 고정 ms가 아니라 BPM 비례(SlotTimingWindow.FromBeatRatios, 눈금 간
-/// 최대 도달 가능 오차에 대한 비율)로 정한다 — 원소 BPM이 올라갈수록(예: wind
-/// 50bpm) 눈금 간격이 좁아지는데 고정 ms를 쓰면 그 간격보다 판정창이 넓어져
-/// Miss가 원천적으로 안 나오는 로드아웃이 생길 수 있어서다.
+/// 최대 도달 가능 오차에 대한 비율)로 정한다 — 무기 BPM이 올라갈수록(예: 레이저건)
+/// 눈금 간격이 좁아지는데 고정 ms를 쓰면 그 간격보다 판정창이 넓어져 Miss가
+/// 원천적으로 안 나오는 무기가 생길 수 있어서다.
 ///
-/// 1) 평타: "정박"(0/1/2/3)에서 Perfect나 Great면 그 자리에서 즉시 원소 구체를
-///    발사한다. Good은 "맞긴 맞았지만 평타로는 실패한 판정"이라 발사 안 함. 엇박
-///    (.5)은 등급과 무관하게 평타 견제 대상이 아니다 — 콤보 전용 눈금.
-/// 2) 콤보: Good 이상이면(Miss만 아니면) 정박이든 엇박이든 마디 안 어느 눈금(0,
-///    0.5, 1, ... 3.5)에 쳤는지 기록해두고, 마디가 끝나기 직전(Conductor.MeasureTail,
-///    라벨 3.7)에 그 마디의 입력 전체를 현재 로드아웃의 악보 프리셋
-///    (SheetMusicLibrary)과 대조해서 — 일치하는 악보가 있을 때만 발동시킨다.
+/// 2026-08-14(2차) 사용자 요청: "판정 상관없이 아무때나 눌러도 발사, 대신 판정에
+/// 가까울수록 데미지 배율이 높아짐" — 그래서 등급이 Miss여도 공격 자체는 항상
+/// 나간다(발사를 막는 게 아니라 SkillCaster에 grade를 그대로 넘겨서
+/// DamageCalculator.GradeDamageMultiplier로 데미지만 줄인다). 등급은 여전히 매겨서
+/// JudgmentMade로 내보내고(리듬 UI 피드백용), _measureInputs 기록(콤보 재활성화용
+/// 준비물)에도 여전히 쓴다 — "발사 여부"만 등급과 무관해졌을 뿐이다.
 ///
-/// 눈금 하나당 판정은 딱 한 번뿐 — 마구 클릭해서 같은 눈금을 여러 번 노려보는 건
-/// 막혀 있다(_slotClaimed). 그래서 콤보는 정확히 필요한 눈금들에 한 번씩만, 나머지
-/// 눈금엔 아무것도 안 찍었을 때만 발동한다.
+/// 예전엔 왼손/오른손에 각각 원소를 들고 좌/우클릭이 대칭적으로 그 손의 원소를
+/// 쏘는 "양손" 개념이었는데, 이제 장비가 하나뿐이라(2026-08-14 사용자 요청, 제안서
+/// 기준) 좌/우클릭이 비대칭 역할을 맡는다:
+/// 1) 좌클릭(기본 공격, 단일 노트): 누르는 즉시 판정하고, 등급과 무관하게 그 자리에서
+///    바로 장착 무기의 기본 공격을 발동한다(OnBasicAttackPressed). 예전과 달리 정박
+///    (0/1/2/3)만 노리는 제한도 없다 — 콤보가 엇박 눈금을 따로 예약해둘 필요가
+///    없어졌기 때문에 8눈금 전부가 기본 공격 대상이다.
+/// 2) 우클릭(차지 공격, 롱노트): 누르고 있는 동안이 곧 차지고, 뗄 때(또는 마디가
+///    끝날 때) 실제로 얼마나 오래 눌렀는지를 본다(OnChargeAttackReleased/
+///    EndChargeIfInProgress) — MinHoldRatio보다 짧게 누르고 떼면 차지가 미완성으로
+///    그냥 무산된다(이건 판정 등급이 아니라 "충분히 차지했는지"의 문제라 여전히
+///    발사를 막는다). 그 문턱만 넘기면 등급과 무관하게 항상 발사되고, 등급은
+///    데미지 배율에만 반영된다.
+///
+/// 콤보는 예전에 왼손+오른손 원소 조합으로 SheetMusicLibrary를 조회해 발동했는데,
+/// 장비가 단일 무기가 되면서 그 조회 기준(원소 페어)이 사라졌다 — 그래서
+/// 2026-08-14부터 장착 무기 하나로 조회하는 WeaponSheetMusicLibrary를 대신 쓴다
+/// (OnMeasureTail). 매칭 알고리즘(SheetMusicMatcher.Match)과 스킬 발동 경로
+/// (SkillCaster.TriggerSkill)는 예전 원소 콤보(fire_tornado 등) 때 그대로 재사용 —
+/// Match가 프리셋 타입 대신 Slots 목록을 받도록만 일반화해뒀다. 첫 무기 콤보는
+/// 산탄총의 "산탄 강화"(shotgun_boost) — 단일 → 롱 × 3 패턴을 마디 안에 정확히
+/// 맞추면 재발동마다 데미지 배율 단계가 오르는 중첩형 버프(SkillCaster의
+/// StackingSkillBuff 참고).
 ///
 /// "언제, 얼마나 잘 쳤는지" 판정/눈금 추적은 이 클래스가 맡고, "그래서 실제로
 /// 뭐가 나가는지"(투사체/스킬 이펙트 스폰, 데미지 계산)는 SkillCaster로 분리했다 —
@@ -38,6 +58,7 @@ public partial class PlayerCombat : Node
     [Export] public PackedScene? FireTornadoScene;
     [Export] public PackedScene? FireAuraScene;
     [Export] public PackedScene? FireLaserScene;
+    [Export] public PackedScene? ShotgunMineScene;
     [Export] public float MuzzleOffset = 0.8f;
     [Export] public float FireTornadoMaxRange = 50f;
     /// <summary>눈금 간 최대 도달 가능 오차(secondsPerBeat / 16) 대비 비율(0~1).
@@ -46,36 +67,34 @@ public partial class PlayerCombat : Node
     [Export(PropertyHint.Range, "0,1,0.01")] public double GreatToleranceRatio = 0.60;
     [Export(PropertyHint.Range, "0,1,0.01")] public double GoodToleranceRatio = 0.90;
 
-    /// <summary>눈금 하나 간격(secondsPerBeat / TickCount) 대비 비율(0~1) —
-    /// 이보다 짧게 눌렀다 떼면 다음 눈금에 계산상 걸쳐 있어도 롱노트 시도로 안 치고
-    /// 그냥 단일 노트로 남긴다. 기본값 0.7은 "0.7칸 이상 꾹 눌러야 롱노트" 기획 —
-    /// 그 전까지는 전부 단일 노트 취급이고, 잔상(RhythmRing의 HeldElementId 폴링)도
-    /// 같은 기준을 써서 이 문턱을 넘기 전엔 홀드 꼬리를 그리지 않는다(HeldElementId
-    /// 참고). 문턱 판정은 프레임 수가 아니라 _conductor.SongPositionSeconds(실제
-    /// 경과 시간)로 매 프레임 다시 계산하므로 프레임레이트가 달라져도 판정 범위가
-    /// 그대로 유지된다.</summary>
+    /// <summary>눈금 하나 간격(secondsPerBeat / TickCount) 대비 비율(0~1) — 우클릭
+    /// 차지 공격을 이보다 짧게 눌렀다 떼면 차지가 미완성으로 무산된다(발동 안 함).
+    /// 기본값 0.7은 "0.7칸 이상 꾹 눌러야 차지 완성" 기획 — 그 전까지는 그냥 없던
+    /// 일이 된다. 좌클릭(기본 공격)에는 적용되지 않는다 — 좌클릭은 항상 즉발.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public double MinHoldRatio = 0.7;
 
     /// <summary>클릭 판정이 나올 때마다 발신 — Reticle/RhythmRing이 구독.</summary>
     [Signal]
-    public delegate void JudgmentMadeEventHandler(string elementId, string grade);
+    public delegate void JudgmentMadeEventHandler(string weaponId, string grade);
 
     /// <summary>마디 판정에서 악보가 매치되어 스킬이 발동할 때마다 발신 —
-    /// SheetMusicPanel이 구독해서 초록색으로 잠깐 번쩍인다.</summary>
+    /// SheetMusicPanel이 구독해서 초록색으로 잠깐 번쩍인다. 콤보가 비활성화된
+    /// 동안은 발신되지 않는다(OnMeasureTail 참고).</summary>
     [Signal]
     public delegate void ComboMatchedEventHandler(string skillId);
 
     /// <summary>마디가 끝났는데(라벨 3.7) 뭔가 입력은 있었지만 어떤 악보와도 안
-    /// 맞았을 때 발신 — RhythmRing이 구독해서 빨간색으로 잠깐 번쩍인다.</summary>
+    /// 맞았을 때 발신 — RhythmRing이 구독해서 빨간색으로 잠깐 번쩍인다. 콤보가
+    /// 비활성화된 동안은 발신되지 않는다.</summary>
     [Signal]
     public delegate void ComboFailedEventHandler();
 
-    /// <summary>롱노트가 끝날 때마다(뗐거나, 마디/충돌로 강제 종료됐거나) 발신 —
-    /// RhythmRing이 구독해서 방금 그 홀드의 잔상(시작~끝 구간)을 마디가 끝날 때까지
-    /// 화면에 남겨둔다. 단일 노트(다음 눈금을 못 넘긴 짧은 탭)는 대상이 아님 —
-    /// 그건 JudgmentMade의 점 잔상으로 이미 표시됨.</summary>
+    /// <summary>차지 공격이 끝날 때마다(뗐거나, 마디/충돌로 강제 종료됐거나) 발신 —
+    /// RhythmRing이 구독해서 방금 그 차지의 잔상(시작~끝 구간)을 마디가 끝날 때까지
+    /// 화면에 남겨둔다. 좌클릭 기본 공격(즉발)은 대상이 아님 — 그건 JudgmentMade의
+    /// 점 잔상으로 이미 표시됨.</summary>
     [Signal]
-    public delegate void HoldNoteEndedEventHandler(string elementId, double startLabel, double endLabel, string grade);
+    public delegate void HoldNoteEndedEventHandler(string weaponId, double startLabel, double endLabel, string grade);
 
     private Conductor _conductor = null!;
     private InputBuffer _inputBuffer = null!;
@@ -83,70 +102,93 @@ public partial class PlayerCombat : Node
     private FpsController _controller = null!;
     private SkillCaster _skillCaster = null!;
 
-    /// <summary>이번 마디의 8개 눈금(0, 0.5, 1, ... 3.5)에 입력된 원소/노트 종류.
-    /// 마디가 끝날 때마다(MeasureTail) 전부 비운다.</summary>
+    /// <summary>이번 마디의 8개 눈금(0, 0.5, 1, ... 3.5)에 입력된 무기/노트 종류.
+    /// 마디가 끝날 때마다(MeasureTail) 전부 비운다. 콤보가 비활성화된 지금도 계속
+    /// 기록해둔다 — 나중에 무기별 콤보를 다시 연결할 때 바로 쓸 수 있게.</summary>
     private readonly BeatNote?[] _measureInputs = new BeatNote?[SheetMusic.TickCount];
 
     /// <summary>같은 인덱스의 _measureInputs가 기록될 때, 그 입력이 이상적인 눈금
-    /// 위치에서 몇 초 벗어나 있었는지(부호 있음). 판정 정확도 디버그 로그용. 롱노트
-    /// 중간에 자동으로 채워지는 Hold 눈금은 실제 클릭이 아니라서 오프셋이 없다
-    /// (null로 남음).</summary>
+    /// 위치에서 몇 초 벗어나 있었는지(부호 있음). 판정 정확도 디버그용.</summary>
     private readonly double?[] _measureOffsets = new double?[SheetMusic.TickCount];
 
     /// <summary>이번 마디에 각 눈금이 이미 한 번 판정을 받았는지. 마구 클릭해서 같은
     /// 눈금을 여러 번 노려보는 걸 막기 위해 — 한 눈금당 딱 한 번(Miss든 아니든)만
-    /// 채점하고, 그 뒤 같은 눈금을 향한 클릭은 전부 무시한다. 롱노트가 자동으로
-    /// 채우는 눈금도 마찬가지로 한 번 채워지면 다시 안 건드림.</summary>
+    /// 채점하고, 그 뒤 같은 눈금을 향한 클릭은 전부 무시한다. 좌/우클릭이 같은 눈금을
+    /// 동시에 노려도 마찬가지로 하나만 인정된다.</summary>
     private readonly bool[] _slotClaimed = new bool[SheetMusic.TickCount];
 
-    /// <summary>지금 누르고 있는(아직 안 뗀) 노트의 원소 ID — 없으면 null. 롱노트인지
-    /// 아닌지는 여기서 미리 정하지 않는다 — 놓는 순간(EndHoldIfInProgress)에 실제로
-    /// 얼마나 오래 눌렀는지(_heldPressSeconds)를 보고서야 판가름한다. RhythmRing이
-    /// 폴링해서 누르는 동안의 잔상(꼬리)을 그리는 데도 쓴다
-    /// (HeldElementId/HeldStartLabel) — 결과적으로 단일 노트였더라도 누르는 그 짧은
-    /// 순간엔 잔상이 살짝 따라다니는데, 실제로는 한두 프레임뿐이라 눈에 띄지 않는다.</summary>
-    private string? _heldElementId;
+    /// <summary>지금 차지 중인(아직 안 뗀) 우클릭의 무기 ID — 없으면 null. 좌클릭
+    /// (기본 공격)은 즉발이라 이 상태를 전혀 거치지 않는다. RhythmRing이 폴링해서
+    /// 차지 중인 동안의 잔상(꼬리)을 그리는 데도 쓴다(HeldWeaponId/HeldStartLabel).</summary>
+    private string? _heldWeaponId;
 
-    /// <summary>_heldElementId가 눌린 눈금 인덱스 — 롱노트로 확정되면 여기서부터
-    /// 눈금을 채워나간다(판정용, 이산적인 슬롯 인덱스).</summary>
+    /// <summary>_heldWeaponId가 눌린 눈금 인덱스 — 차지가 MinHoldRatio를 넘기면
+    /// 여기서부터 눈금을 채워나간다(판정용, 이산적인 슬롯 인덱스).</summary>
     private int _heldStartSlot;
 
-    /// <summary>_heldElementId가 눌린 순간의 실제(반올림 안 된) 라벨 — 판정에 쓰는
+    /// <summary>_heldWeaponId가 눌린 순간의 실제(반올림 안 된) 라벨 — 판정에 쓰는
     /// _heldStartSlot(이상적 눈금 위치로 반올림된 값)과는 다르다. RhythmRing이
-    /// JudgmentMade로 찍는 단일 노트 점도 정확히 이 값(그 순간의 라벨)을 쓰므로,
-    /// 롱노트 잔상의 시작점을 이 값으로 맞춰야 그 점과 잔상이 끊김 없이 이어져
-    /// 보인다 — _heldStartSlot을 썼으면 실제 클릭이 정박에서 살짝 벗어난 만큼
-    /// 점과 잔상 시작이 어긋나 보였을 것.</summary>
+    /// JudgmentMade로 찍는 점도 정확히 이 값(그 순간의 실제 라벨)을 쓰므로, 차지
+    /// 잔상의 시작점을 이 값으로 맞춰야 그 점과 잔상이 끊김 없이 이어져 보인다.</summary>
     private double _heldPressLabel;
 
-    /// <summary>_heldElementId가 눌린 시점의 Conductor 곡 재생 위치(초) — 놓는
+    /// <summary>_heldWeaponId가 눌린 시점의 Conductor 곡 재생 위치(초) — 놓는
     /// 시점에서 이 값과의 차이로 "실제로 얼마나 오래 눌렀는지"(MinHoldRatio 비교
-    /// 기준)를 잰다. 눈금 인덱스가 아니라 실제 시간을 쓰는 이유: 눈금 경계를
-    /// 기준으로 하면(이전 구현) 경계 바로 앞뒤의 아주 짧은 탭도 계산상 다음 눈금에
-    /// "닿아서" 롱노트로 오판되기 쉬웠다.</summary>
+    /// 기준)를 잰다.</summary>
     private double _heldPressSeconds;
 
     /// <summary>눈금 하나의 실제 시간 간격(초) — 8개 눈금(TickCount)이 정확히
     /// SecondsPerBeat 하나를 나눠 쓰므로 SecondsPerBeat / TickCount.</summary>
     private double TickIntervalSeconds => _conductor.SecondsPerBeat / SheetMusic.TickCount;
 
-    /// <summary>지금 누르고 있는 노트가 MinHoldRatio 문턱을 이미 넘겨서 "롱노트로
-    /// 취급해도 되는" 상태인지. 문턱을 넘기 전에는 겉으로(HeldElementId) 전혀
-    /// 드러내지 않는다 — 판정 규칙과 잔상 표시가 항상 같은 기준을 쓰게 하기 위해.</summary>
+    /// <summary>지금 누르고 있는 차지가 MinHoldRatio 문턱을 이미 넘겨서 "차지가
+    /// 완성된 걸로 쳐도 되는" 상태인지. 문턱을 넘기 전에는 겉으로(HeldWeaponId)
+    /// 전혀 드러내지 않는다 — 판정 규칙과 잔상 표시가 항상 같은 기준을 쓰게 하기 위해.</summary>
     private bool IsPastMinHoldThreshold =>
-        _heldElementId is not null &&
+        _heldWeaponId is not null &&
         _conductor.SongPositionSeconds - _heldPressSeconds >= TickIntervalSeconds * MinHoldRatio;
 
-    /// <summary>지금 누르고 있는 노트가 MinHoldRatio 문턱을 넘겨 롱노트로 취급되는
-    /// 중이면 그 원소 ID, 아니면(아직 안 눌렀거나 문턱 전이거나) null. RhythmRing이
-    /// 이 값으로 홀드 잔상을 그리므로, 문턱 전엔 잔상도 안 나타난다 — "0.6칸 전엔
-    /// 전부 단일 노트"라는 규칙을 판정과 시각 표시가 똑같이 따른다.</summary>
-    public string? HeldElementId => IsPastMinHoldThreshold ? _heldElementId : null;
+    /// <summary>지금 차지 중인 우클릭이 MinHoldRatio 문턱을 넘겨 "차지 완성"으로
+    /// 취급되는 중이면 그 무기 ID, 아니면(아직 안 눌렀거나 문턱 전이거나) null.
+    /// RhythmRing이 이 값으로 차지 잔상을 그리므로, 문턱 전엔 잔상도 안 나타난다.</summary>
+    public string? HeldWeaponId => IsPastMinHoldThreshold ? _heldWeaponId : null;
 
-    /// <summary>지금 누르고 있는 롱노트가 실제로 눌린 순간의 라벨(반올림 안 함) —
-    /// HeldElementId가 null이 아닐 때만 의미 있음. JudgmentMade 점과 같은 기준(그
+    /// <summary>지금 차지 중인 우클릭이 실제로 눌린 순간의 라벨(반올림 안 함) —
+    /// HeldWeaponId가 null이 아닐 때만 의미 있음. JudgmentMade 점과 같은 기준(그
     /// 순간의 실제 라벨)이라 잔상이 그 점에서 끊김 없이 이어져 그려진다.</summary>
     public double HeldStartLabel => _heldPressLabel;
+
+    /// <summary>지금 살아있는 버프 전부(등록 순) — SkillCaster가 들고 있는 BuffTracker
+    /// 상태를 그대로 노출. BuffBar UI가 폴링해서 아이콘(네모 칸) + 지속시간 바로
+    /// 한 줄에 그린다(2026-08-14 사용자 요청 — 산탄 강화가 첫 예시).</summary>
+    public IReadOnlyList<BuffDisplay> ActiveBuffs => _skillCaster.ActiveBuffs;
+
+    /// <summary>지금 유효한 산탄 강화 단계(0=비활성, 1~3) — AmmoHud가 폴링해서 잔탄
+    /// 아이콘 주변에 단계별 불타는 오라를 그리는 데 쓴다(2026-08-14 사용자 요청:
+    /// "강화 단계에 따라, 충전된 탄 주변에 불타는 듯한 이펙트를 넣어줘" → 정정:
+    /// "탄 주변 아니야. 잔탄 아이콘 주변이야").</summary>
+    public int ShotgunBoostTier => _skillCaster.ShotgunBoostTier;
+
+    /// <summary>산탄총 잔탄/최대 탄약/재장전 상태 — SkillCaster가 들고 있는
+    /// AmmoMagazine을 그대로 노출. AmmoHud가 폴링해서 ▷ 아이콘 세로 나열과
+    /// "reloading..." + 진행 바를 그린다(2026-08-14 사용자 요청, "산탄총에서만
+    /// 특수 UI").</summary>
+    public int ShotgunAmmo => _skillCaster.ShotgunAmmo;
+    public int ShotgunMaxAmmo => _skillCaster.ShotgunMaxAmmo;
+    public bool IsShotgunReloading => _skillCaster.IsShotgunReloading;
+    public double ShotgunReloadRemainingRatio => _skillCaster.ShotgunReloadRemainingRatio;
+
+    /// <summary>다음 한 발이 "지뢰탄" 콤보로 충전돼 있는지 — AmmoHud가 폴링해서
+    /// 다음 발사될 탄약 아이콘을 빨간색으로 표시한다(2026-08-14 사용자 요청).</summary>
+    public bool IsShotgunMineCharged => _skillCaster.IsShotgunMineCharged;
+
+    /// <summary>산탄 난사가 지금 활성 상태인지 — AmmoHud가 폴링해서 잔탄 아이콘도
+    /// 불타는 듯한 색으로 깜빡이게 한다(2026-08-14 사용자 요청).</summary>
+    public bool IsShotgunSprayActive => _skillCaster.IsShotgunSprayActive;
+
+    /// <summary>지금 진행 중인 재장전이 난사 직후의 "과열" 재장전인지 — AmmoHud가
+    /// 폴링해서 잔탄 아이콘 옆에 연기 이펙트를 보여준다(2026-08-14 사용자 요청).</summary>
+    public bool IsShotgunOverheated => _skillCaster.IsShotgunOverheated;
 
     public override void _Ready()
     {
@@ -154,16 +196,28 @@ public partial class PlayerCombat : Node
         _inputBuffer = GetNode<InputBuffer>("/root/InputBuffer");
         _gameManager = GetNode<GameManager>("/root/GameManager");
         _controller = GetParent<FpsController>();
-        _skillCaster = new SkillCaster(_controller, _gameManager,
+        _skillCaster = new SkillCaster(_controller, _gameManager, _conductor,
             ProjectileScene ?? GD.Load<PackedScene>("res://scenes/projectile.tscn"),
             FireTornadoScene ?? GD.Load<PackedScene>("res://scenes/fire_tornado.tscn"),
             FireAuraScene ?? GD.Load<PackedScene>("res://scenes/fire_aura.tscn"),
             FireLaserScene ?? GD.Load<PackedScene>("res://scenes/fire_laser.tscn"),
+            ShotgunMineScene ?? GD.Load<PackedScene>("res://scenes/shotgun_mine.tscn"),
             MuzzleOffset, FireTornadoMaxRange);
 
-        _inputBuffer.ElementInput += OnElementInput;
-        _inputBuffer.ElementReleased += OnElementReleased;
+        _inputBuffer.BasicAttackPressed += OnBasicAttackPressed;
+        _inputBuffer.ChargeAttackPressed += OnChargeAttackPressed;
+        _inputBuffer.ChargeAttackReleased += OnChargeAttackReleased;
+        _inputBuffer.ReloadPressed += OnReloadPressed;
         _conductor.MeasureTail += OnMeasureTail;
+    }
+
+    /// <summary>매 프레임 SkillCaster.Tick을 불러준다 — "산탄 난사" 같은 지속시간
+    /// 동안 자동으로 발사하는 스킬은 클릭 신호가 아니라 시간 경과로 발동해야 해서,
+    /// SkillCaster(Node가 아님)가 스스로 매 프레임을 못 받는 대신 이 Node가 대신
+    /// 받아 넘겨준다(2026-08-14 사용자 요청 — "산탄 난사" 스킬).</summary>
+    public override void _Process(double delta)
+    {
+        _skillCaster.Tick(_conductor.SongPositionSeconds);
     }
 
     public override void _ExitTree()
@@ -172,16 +226,35 @@ public partial class PlayerCombat : Node
         // 해제 안 하면 죽은 씬의 PlayerCombat이 계속 시그널에 매달려 있다가, 다음
         // 클릭 때 죽은 카메라를 참조하려고 해서 예외를 던지고, 그 뒤에 등록된(현재
         // 씬의) 핸들러까지 통째로 실행이 끊긴다.
-        _inputBuffer.ElementInput -= OnElementInput;
-        _inputBuffer.ElementReleased -= OnElementReleased;
+        _inputBuffer.BasicAttackPressed -= OnBasicAttackPressed;
+        _inputBuffer.ChargeAttackPressed -= OnChargeAttackPressed;
+        _inputBuffer.ChargeAttackReleased -= OnChargeAttackReleased;
+        _inputBuffer.ReloadPressed -= OnReloadPressed;
         _conductor.MeasureTail -= OnMeasureTail;
     }
+
+    private void OnReloadPressed(string weaponId) => _skillCaster.RequestReload(weaponId);
 
     private int SlotForLabel(double measureLabel) =>
         Mathf.RoundToInt((float)measureLabel * SheetMusic.TicksPerBeat) % _measureInputs.Length;
 
-    private void OnElementInput(string elementId)
+    /// <summary>좌클릭 — 기본 공격(단일 노트). 누르는 즉시 가장 가까운 눈금에서
+    /// 판정하고, Perfect/Great면 그 자리에서 바로 무기의 기본 공격을 발동한다.
+    /// 예전(정박만 인정) 과 달리 8눈금 전부가 대상이다 — 콤보가 엇박을 따로 예약해둘
+    /// 필요가 없어졌기 때문.
+    ///
+    /// 산탄총 재장전 중이면(IsShotgunReloading) 판정도, 콤보용 기록도 전혀 하지 않고
+    /// 그냥 무시한다(2026-08-14 사용자 요청: "재장전 중에는 공격이 불가능해.
+    /// 콤보에도 입력 안됨.") — 지금은 산탄총에만 재장전 개념이 있어 이 조건이
+    /// 곧 "재장전 중"의 전부다. 산탄 난사가 활성 상태일 때도 마찬가지로 막는다
+    /// (2026-08-14 사용자 요청: "난사 완성 후에는 공격 불가능(자동 공격만 하기)여야
+    /// 해" — 콤보 완성 직후 빠르게 수동 클릭하면 자동 연사와 겹쳐서 탄이 새는
+    /// 문제가 있었다).</summary>
+    private void OnBasicAttackPressed(string weaponId)
     {
+        if (_skillCaster.IsShotgunReloading || _skillCaster.IsShotgunSprayActive)
+            return;
+
         double measureLabel = _conductor.GetMeasureLabel();
         int slot = SlotForLabel(measureLabel);
 
@@ -194,77 +267,114 @@ public partial class PlayerCombat : Node
             _conductor.SecondsPerBeat, SheetMusic.TickCount,
             PerfectToleranceRatio, GreatToleranceRatio, GoodToleranceRatio);
         var grade = timingWindow.Grade(offsetSeconds);
-        EmitSignal(SignalName.JudgmentMade, elementId, grade.ToString());
+        EmitSignal(SignalName.JudgmentMade, weaponId, grade.ToString());
 
-        if (grade == InputGrade.Miss)
+        if (grade != InputGrade.Miss)
+        {
+            _measureInputs[slot] = new BeatNote(weaponId, NoteKind.Single);
+            _measureOffsets[slot] = offsetSeconds;
+        }
+
+        // 판정과 무관하게 항상 발사 — 데미지 배율만 grade를 따라간다(클래스 doc 참고).
+        _skillCaster.FireBasicAttack(weaponId, grade);
+    }
+
+    /// <summary>우클릭 누름 — 차지 시작. 발동은 여기서 하지 않는다. 놓는 순간
+    /// (OnChargeAttackReleased)에 실제로 얼마나 오래 눌렀는지를 보고 차지 공격
+    /// 발동 여부를 가른다. 시작 눈금도 다른 입력과 마찬가지로 한 번 판정/기록해
+    /// 두되(그래야 나중에 롱노트 눈금 채우기가 시작점을 알 수 있음), 발동은 절대
+    /// 여기서 일으키지 않는다.
+    ///
+    /// 재장전 중이거나 산탄 난사가 활성 상태면 OnBasicAttackPressed와 마찬가지로
+    /// 아예 시작하지 않는다(2026-08-14 사용자 요청: "난사 완성 후에는 공격
+    /// 불가능") — 차지를 시작할 수 있게 두면 놓는 순간(그 사이 상태가 바뀌었을
+    /// 수도 있음) 판정/기록이 일어나 버려서 "그동안 콤보 입력도 안 됨" 규칙이
+    /// 새는 구멍이 된다.</summary>
+    private void OnChargeAttackPressed(string weaponId)
+    {
+        if (_skillCaster.IsShotgunReloading || _skillCaster.IsShotgunSprayActive)
             return;
+        if (_heldWeaponId is not null)
+            return; // 이미 차지 중 — 방어적 가드(같은 무기를 두 손으로 또 누를 수 없음).
 
-        _measureInputs[slot] = new BeatNote(elementId, NoteKind.Single);
-        _measureOffsets[slot] = offsetSeconds;
+        double measureLabel = _conductor.GetMeasureLabel();
+        int slot = SlotForLabel(measureLabel);
 
-        // 일단 Single로 기록해두고 "누르고 있는 중" 상태로 표시 — 얼마나 오래
-        // 누르고 있다 떼는지는 EndHoldIfInProgress(놓는 순간)에서 판가름한다.
-        _heldElementId = elementId;
+        if (_slotClaimed[slot])
+            return;
+        _slotClaimed[slot] = true;
+
+        double offsetSeconds = LabelOffsetSeconds(measureLabel, slot);
+        var timingWindow = SlotTimingWindow.FromBeatRatios(
+            _conductor.SecondsPerBeat, SheetMusic.TickCount,
+            PerfectToleranceRatio, GreatToleranceRatio, GoodToleranceRatio);
+        var grade = timingWindow.Grade(offsetSeconds);
+        EmitSignal(SignalName.JudgmentMade, weaponId, grade.ToString());
+
+        if (grade != InputGrade.Miss)
+        {
+            _measureInputs[slot] = new BeatNote(weaponId, NoteKind.Single);
+            _measureOffsets[slot] = offsetSeconds;
+        }
+
+        _heldWeaponId = weaponId;
         _heldStartSlot = slot;
         _heldPressLabel = measureLabel;
         _heldPressSeconds = _conductor.SongPositionSeconds;
-
-        bool isOnBeat = slot % SheetMusic.TicksPerBeat == 0; // 정박(0/1/2/3)만. 나머지는 엇박(.5), 콤보 전용.
-        if (isOnBeat && grade is InputGrade.Perfect or InputGrade.Great)
-            _skillCaster.FireProjectile(elementId);
     }
 
-    private void OnElementReleased(string elementId)
+    private void OnChargeAttackReleased(string weaponId)
     {
-        if (_heldElementId != elementId)
-            return; // 지금 진행 중인 롱노트와 다른 손을 뗀 거면 무관
+        if (_heldWeaponId != weaponId)
+            return; // 지금 진행 중인 차지와 다른 무기면 무관(발생할 일은 없지만 방어적으로).
 
-        EndHoldIfInProgress(_conductor.GetMeasureLabel());
+        EndChargeIfInProgress(_conductor.GetMeasureLabel());
     }
 
-    /// <summary>누르고 있던 노트를 놓는(또는 강제로 끊는) 시점에 딱 한 번 불러서
-    /// 롱노트였는지 아닌지를 여기서 판가름한다 — 눈금 경계를 넘었는지가 아니라,
-    /// 실제로 얼마나 오래(초) 눌렀는지가 기준이다.
+    /// <summary>차지를 놓는(또는 마디 자동 초기화로 강제로 끊는, 2026-08-14 사용자
+    /// 요청 — 3.7 마디 초기화도 손을 뗀 것과 동일한 판정을 받아야 함) 시점에 딱
+    /// 한 번 불러서 실제로 차지 공격을 발동시킬지를 여기서 가른다 — 눈금 경계를
+    /// 넘었는지가 아니라, 실제로 얼마나 오래(초) 눌렀는지가 기준이다.
     ///
-    /// 1) MinHoldRatio(눈금 간격 대비 비율)보다 짧게 눌렀다 뗐으면 롱노트 시도로도
-    ///    안 치고 그냥 단일 노트로 남긴다 — 이게 "단일 노트가 실수로 롱노트로
-    ///    판정되는" 걸 막는 지점.
-    /// 2) 그보다 오래 눌렀으면, 놓은 시점의 눈금(SlotForLabel)까지 시작 눈금
-    ///    다음부터 전부 Hold로 채워서 롱노트로 확정한다. 이미 다른 입력이 있는
-    ///    눈금을 만나면 거기서 멈춘다.
-    /// 3) 마지막으로 채운 눈금은 "그 눈금의 이상적 위치에서 몇 초 벗어나서
-    ///    놨는지"로 채점(단일 노트의 누른 시점 판정과 같은 SlotTimingWindow, 단
-    ///    완전히 별도의 ms 값)한다. Miss면 HoldEnd로 승격하지 않고 Hold인 채로
-    ///    남겨서 악보가 기대하는 HoldEnd와 어긋나 매치가 자연히 실패하게 한다.</summary>
-    private void EndHoldIfInProgress(double releaseLabel)
+    /// 1) MinHoldRatio(눈금 간격 대비 비율)보다 짧게 눌렀다 뗐으면 차지가 미완성으로
+    ///    그냥 무산된다 — 좌클릭이 이미 즉발 기본 공격을 맡고 있으므로 여기서 단일
+    ///    노트로 대체 발동하지 않는다. 이 판단은 반드시 실제 경과 시간
+    ///    (IsPastMinHoldThreshold)만으로 내린다 — 예전엔 "다음 눈금을 실제로
+    ///    채웠는지"(아래 루프의 lastFilled 변화 여부)로 대신 판단했는데, 시작
+    ///    눈금과 놓는 시점이 반올림으로 같은 눈금에 몰리면(예: 마지막 눈금 3.5
+    ///    직후에 눌러서 3.7 마디 자동 초기화를 맞는 경우) 실제로는 MinHoldRatio를
+    ///    채웠는데도 다음 눈금이 없어서 "미완성"으로 오판되는 버그가 있었다 — 그
+    ///    경우 3.7 초기화가 그냥 조용히 씹혀서 손을 뗀 것과 다른 취급을 받았다.
+    /// 2) 완성됐으면, 놓은 시점의 눈금(SlotForLabel)까지 시작 눈금 다음부터 전부
+    ///    Hold로 채워서 롱노트로 확정한다(다음 눈금이 없어도 시작 눈금 자체로 채점).
+    ///    이미 다른 입력이 있는 눈금을 만나면 거기서 멈춘다.
+    /// 3) 마지막으로 채운 눈금은 "그 눈금의 이상적 위치에서 몇 초 벗어나서 놨는지"로
+    ///    채점한다. 등급과 무관하게 차지 공격은 항상 발동한다 — Miss여도 발사되고,
+    ///    데미지 배율만 grade를 따라 줄어든다(SkillCaster.FireChargeAttack 참고).</summary>
+    private void EndChargeIfInProgress(double releaseLabel)
     {
-        if (_heldElementId is null)
+        if (_heldWeaponId is null)
             return;
+
+        if (!IsPastMinHoldThreshold)
+        {
+            // 너무 짧게 눌렀다 뗌 — 차지 미완성, 발동하지 않고 조용히 정리한다.
+            _heldWeaponId = null;
+            return;
+        }
 
         int endSlot = SlotForLabel(releaseLabel);
-
         int lastFilled = _heldStartSlot;
-        if (IsPastMinHoldThreshold)
+        for (int i = _heldStartSlot + 1; i <= endSlot; i++)
         {
-            for (int i = _heldStartSlot + 1; i <= endSlot; i++)
-            {
-                if (_slotClaimed[i])
-                    break; // 이미 다른 입력이 있는 눈금 — 여기서 롱노트를 멈춘다.
-                _slotClaimed[i] = true;
-                _measureInputs[i] = new BeatNote(_heldElementId, NoteKind.Hold);
-                lastFilled = i;
-            }
+            if (_slotClaimed[i])
+                break; // 이미 다른 입력이 있는 눈금 — 여기서 차지를 멈춘다.
+            _slotClaimed[i] = true;
+            _measureInputs[i] = new BeatNote(_heldWeaponId, NoteKind.Hold);
+            lastFilled = i;
         }
 
-        if (lastFilled == _heldStartSlot)
-        {
-            // 짧게 눌렀다 뗐거나(MinHoldRatio 미달), 다음 눈금이 이미 막혀 있었다 —
-            // 어느 쪽이든 롱노트가 아니라 시작 눈금의 단일 노트 판정 그대로 남긴다.
-            _heldElementId = null;
-            return;
-        }
-
-        if (_measureInputs[_heldStartSlot] is { Kind: NoteKind.Single } startNote)
+        if (lastFilled != _heldStartSlot && _measureInputs[_heldStartSlot] is { Kind: NoteKind.Single } startNote)
             _measureInputs[_heldStartSlot] = startNote with { Kind = NoteKind.HoldStart };
 
         double offsetSeconds = LabelOffsetSeconds(releaseLabel, lastFilled);
@@ -274,13 +384,22 @@ public partial class PlayerCombat : Node
         var grade = timingWindow.Grade(offsetSeconds);
         _measureOffsets[lastFilled] = offsetSeconds;
 
-        if (_measureInputs[lastFilled] is { Kind: NoteKind.Hold } lastNote && grade != InputGrade.Miss)
+        if (lastFilled != _heldStartSlot && _measureInputs[lastFilled] is { Kind: NoteKind.Hold } lastNote && grade != InputGrade.Miss)
             _measureInputs[lastFilled] = lastNote with { Kind = NoteKind.HoldEnd };
 
+        string weaponId = _heldWeaponId!;
+
         // 잔상 시작점은 이상적 눈금이 아니라 실제로 눌린 라벨(_heldPressLabel) —
-        // JudgmentMade가 찍은 단일 노트 점과 정확히 같은 자리라 끊김 없이 이어진다.
-        EmitSignal(SignalName.HoldNoteEnded, _heldElementId!, _heldPressLabel, releaseLabel, grade.ToString());
-        _heldElementId = null;
+        // JudgmentMade가 찍은 점과 정확히 같은 자리라 끊김 없이 이어진다.
+        EmitSignal(SignalName.HoldNoteEnded, weaponId, _heldPressLabel, releaseLabel, grade.ToString());
+
+        // 판정과 무관하게 항상 발사 — 데미지는 grade와 실제로 누르고 있던 시간
+        // (heldSeconds, 2026-08-14 사용자 요청: "차지 시간에 비례해서 데미지가
+        // 강해져야 해")을 따라간다.
+        double heldSeconds = _conductor.SongPositionSeconds - _heldPressSeconds;
+        _skillCaster.FireChargeAttack(weaponId, grade, heldSeconds);
+
+        _heldWeaponId = null;
     }
 
     /// <summary>실제 입력 라벨이 slot의 이상적 라벨(slot/2)에서 몇 초 벗어났는지.
@@ -296,17 +415,21 @@ public partial class PlayerCombat : Node
 
     private void OnMeasureTail()
     {
-        // 마디가 끝나는데 아직 뭔가 누르고 있으면(뗄 새 없이 마디 경계를 맞은 경우)
-        // 지금 이 순간을 놓은 시점으로 간주해 판정하고 홀드 상태를 정리한다 — 다음
-        // 마디로 새어나가지 않도록. EndHoldIfInProgress 자체가 _heldElementId null
+        // 마디가 끝나는데 아직 차지 중이면(뗄 새 없이 마디 경계를 맞은 경우) 지금
+        // 이 순간을 놓은 시점으로 간주해 판정하고 상태를 정리한다 — 다음 마디로
+        // 새어나가지 않도록. EndChargeIfInProgress 자체가 _heldWeaponId null
         // 체크를 하므로 여기선 그냥 호출만 하면 된다.
-        EndHoldIfInProgress(_conductor.GetMeasureLabel());
+        EndChargeIfInProgress(_conductor.GetMeasureLabel());
 
-        var preset = SheetMusicLibrary.Find(_gameManager.LeftElementId, _gameManager.RightElementId);
-        var matched = SheetMusicMatcher.Match(preset, _measureInputs);
+        // 콤보는 이제 왼손/오른손 원소 페어가 아니라 장착 무기 하나로 조회한다
+        // (WeaponSheetMusicLibrary, 2026-08-14 사용자 요청 — 산탄총 첫 콤보 "산탄
+        // 강화" 추가). 매칭 알고리즘(SheetMusicMatcher)과 스킬 발동 경로
+        // (SkillCaster.TriggerSkill)는 예전 원소 콤보 때 그대로다 — Slots 목록만
+        // 넘기면 되도록 Match 시그니처를 일반화해뒀다.
+        var preset = WeaponSheetMusicLibrary.Find(_gameManager.EquippedWeaponId);
+        var matched = SheetMusicMatcher.Match(preset?.Slots, _measureInputs);
         if (matched is not null)
         {
-            LogAccuracy(matched);
             EmitSignal(SignalName.ComboMatched, matched.SkillId);
             _skillCaster.TriggerSkill(matched.SkillId);
         }
@@ -318,20 +441,5 @@ public partial class PlayerCombat : Node
         System.Array.Clear(_measureInputs, 0, _measureInputs.Length);
         System.Array.Clear(_measureOffsets, 0, _measureOffsets.Length);
         System.Array.Clear(_slotClaimed, 0, _slotClaimed.Length);
-    }
-
-    /// <summary>매치된 악보의 각 눈금에서 실제 입력이 몇 ms 벗어나 있었는지 디버그 로그.</summary>
-    private void LogAccuracy(SheetMusic sheet)
-    {
-        string details = "";
-        for (int i = 0; i < SheetMusic.TickCount; i++)
-        {
-            if (sheet.Beats[i] is not { } note)
-                continue;
-            double label = i / (double)SheetMusic.TicksPerBeat;
-            double ms = (_measureOffsets[i] ?? 0.0) * 1000.0;
-            details += $" | 박자{label}({note.ElementId}/{note.Kind}): {ms:+0.0;-0.0;0.0}ms";
-        }
-        GD.Print($"[PlayerCombat] '{sheet.SkillId}' 판정 정확도{details}");
     }
 }

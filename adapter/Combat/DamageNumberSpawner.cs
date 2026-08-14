@@ -17,7 +17,7 @@ public static class DamageNumberSpawner
 
         var number = _scene.Instantiate<DamageNumber>();
         number.Configure(amount, elementId);
-        // GlobalPosition은 트리에 들어간 뒤에 설정 — PlayerCombat.FireProjectile과 동일한
+        // GlobalPosition은 트리에 들어간 뒤에 설정 — SkillCaster.FireShotgunPellets와 동일한
         // 이유(트리 밖 노드에 GlobalPosition을 쓰면 조용히 무시되고 (0,0,0)에 생성됨).
         caller.GetTree().CurrentScene.AddChild(number);
         number.GlobalPosition = position + new Vector3(

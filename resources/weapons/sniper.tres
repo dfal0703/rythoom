@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://adapter/Resources/WeaponResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "sniper"
+DisplayName = "저격총"
+Kind = 2
+Bpm = 25.0
+BaseDamage = 40.0
+PelletCount = 1
+SpreadDegrees = 0.0
+ChargeDamageMultiplier = 2.0
+ChargePelletCountMultiplier = 1.0
+TraitDescription = "TODO: 실질 구현 예정(고배율 단발 히트스캔). 현재는 제단에서 장착만 가능하고 발사 시 로그만 출력된다."

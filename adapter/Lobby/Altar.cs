@@ -2,29 +2,27 @@ using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Combat;
 using Rythoom.Adapter.Resources;
-using Rythoom.Core.Combat;
 
 namespace Rythoom.Adapter.Lobby;
 
 /// <summary>
-/// 제단. 플레이어가 트리거 존 안에 있는 동안 좌/우클릭으로 해당 원소를
-/// 왼손/오른손에 할당(갱신 가능)한다. 실제 클릭 라우팅은 InputBuffer가
-/// SetActiveAltar로 이 인스턴스를 등록해두고 처리한다 — 이 스크립트 자체는
-/// 원시 입력을 직접 듣지 않는다.
+/// 무기 제단. 플레이어가 트리거 존 안에 있는 동안 좌/우클릭 아무거나 누르면 이 제단의
+/// 무기를 장착한다(GameManager.EquippedWeaponId 갱신). 실제 클릭 라우팅은 InputBuffer가
+/// SetActiveAltar로 이 인스턴스를 등록해두고 처리한다 — 이 스크립트 자체는 원시 입력을
+/// 직접 듣지 않는다.
 ///
-/// Element가 비어있으면(null) "빈 제단" — 원소를 주는 대신, 클릭한 손의 원소를
-/// 해제한다. 단 남은 한 손마저 비어있게 되는 경우(원소를 하나도 안 남기게 됨)는
-/// 거부한다 — 최소 한 원소는 항상 장착돼 있어야 전투가 가능하다.
+/// 예전 원소 제단은 왼손/오른손에 각각 배정하는 "양손" 개념이라 "빈 제단으로 해제"
+/// 기능이 있었지만, 무기는 항상 하나만 장착돼 있는 단일 장비 개념이라(2026-08-14
+/// 사용자 요청) 그런 해제 상태 자체가 없다 — 제단 4개가 각각 고정된 무기 하나씩을
+/// 나타내고, 다른 제단에 가서 장착하면 그냥 바뀐다.
 ///
-/// 받침대(Pedestal)는 중립적인 3D 환경 오브젝트로 두고, 원소 구분은 그 위에 뜬
-/// 2D 빌보드 아이콘(Icon, Sprite3D)으로 표현한다 — HD2D 방식대로 환경은 3D,
-/// 식별 요소는 2D 스프라이트로 분리. 아트가 들어오면 PlaceholderSprite 대신
-/// 실제 아이콘 텍스처를 Icon에 넣으면 됨. 빈 제단은 아이콘이 없어 맨 받침대로만
-/// 보이는 것 자체가 "비어있음"의 표시.
+/// 받침대(Pedestal)는 중립적인 3D 환경 오브젝트로 두고, 무기 구분은 그 위에 뜬
+/// 2D 빌보드 아이콘(Icon, Sprite3D)으로 표현한다 — 원소 제단과 같은 방식. 아트가
+/// 들어오면 PlaceholderSprite 대신 실제 아이콘 텍스처를 Icon에 넣으면 됨.
 /// </summary>
 public partial class Altar : Area3D, IAltar
 {
-    [Export] public ElementResource? Element;
+    [Export] public WeaponResource? Weapon;
     [Export] public NodePath IconPath = "Icon";
 
     public override void _Ready()
@@ -39,9 +37,9 @@ public partial class Altar : Area3D, IAltar
         if (!body.IsInGroup("player"))
             return;
         GetNode<InputBuffer>("/root/InputBuffer").SetActiveAltar(this);
-        GD.Print(Element is not null
-            ? $"[Altar] {Element.DisplayName} 제단 진입 — 좌/우클릭으로 할당"
-            : "[Altar] 빈 제단 진입 — 좌/우클릭으로 해당 손의 원소 해제");
+        GD.Print(Weapon is not null
+            ? $"[Altar] {Weapon.DisplayName} 제단 진입 — 클릭으로 장착"
+            : "[Altar] 무기가 배정되지 않은 제단입니다(에디터에서 Weapon을 설정하세요).");
     }
 
     private void OnBodyExited(Node3D body)
@@ -51,35 +49,19 @@ public partial class Altar : Area3D, IAltar
         GetNode<InputBuffer>("/root/InputBuffer").ClearActiveAltar(this);
     }
 
-    public void AssignElement(ClickInput click)
+    public void Equip()
     {
-        var gameManager = GetNode<GameManager>("/root/GameManager");
-
-        if (Element is not null)
-        {
-            bool assigned = click == ClickInput.Left
-                ? gameManager.SetLeftElement(Element.Id)
-                : gameManager.SetRightElement(Element.Id);
-            string assignHand = click == ClickInput.Left ? "왼손" : "오른손";
-            GD.Print(assigned
-                ? $"[Altar] {assignHand} <- {Element.DisplayName}"
-                : $"[Altar] {assignHand} 할당 실패 — 반대쪽 손에 이미 {Element.DisplayName}이(가) 장착되어 있습니다.");
+        if (Weapon is null)
             return;
-        }
 
-        bool cleared = click == ClickInput.Left
-            ? gameManager.ClearLeftElement()
-            : gameManager.ClearRightElement();
-        string hand = click == ClickInput.Left ? "왼손" : "오른손";
-        GD.Print(cleared
-            ? $"[Altar] {hand} 원소 해제"
-            : $"[Altar] {hand} 해제 실패 — 마지막 남은 원소는 해제할 수 없습니다.");
+        GetNode<GameManager>("/root/GameManager").SetEquippedWeapon(Weapon.Id);
+        GD.Print($"[Altar] 장착 <- {Weapon.DisplayName}");
     }
 
     private void SetupIcon()
     {
-        if (Element is null || !HasNode(IconPath) || GetNode(IconPath) is not Sprite3D icon)
+        if (Weapon is null || !HasNode(IconPath) || GetNode(IconPath) is not Sprite3D icon)
             return;
-        SpriteBillboard.ApplyTo(icon, PlaceholderSprite.OrbTexture, ElementColor.For(Element.Id));
+        SpriteBillboard.ApplyTo(icon, PlaceholderSprite.OrbTexture, ElementColor.For(Weapon.Id));
     }
 }

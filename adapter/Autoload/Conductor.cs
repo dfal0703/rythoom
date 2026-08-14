@@ -29,7 +29,7 @@ public partial class Conductor : Node
     /// <summary>있으면 Play()/Stop()에 맞춰 같이 재생/정지되는 배경음악. 없어도(null)
     /// 리듬 진행 자체에는 영향 없음 — 순수 부가 효과.</summary>
     [Export] public AudioStreamPlayer? MusicPlayer;
-    [Export] public double Bpm = 60.0;
+    [Export] public double Bpm = 30.0;
 
     private ConductorCore _core = null!;
     private double _lastMeasureLabel;

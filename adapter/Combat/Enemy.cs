@@ -110,6 +110,11 @@ public partial class Enemy : CharacterBody3D, IDamageable
     public override void _Ready()
     {
         AddToGroup("damageable");
+        // "충격탄" 스킬(shotgun_impact, 2026-08-14)이 비행 중 몬스터 충돌만 선택적으로
+        // 무시하기 위한 그룹 — FpsController.SetMonsterCollisionIgnored 참고. 레이어/
+        // 마스크 대신 CharacterBody3D 충돌 예외 목록을 쓰므로 Projectile/ShotgunMine의
+        // Area3D 피격 판정(damageable 그룹, 레이어 기반)에는 전혀 영향을 주지 않는다.
+        AddToGroup("monster");
         SetupIcon();
         _hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
         FloorMaxAngle = Mathf.DegToRad(FloorMaxAngleDegrees);

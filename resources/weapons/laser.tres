@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="WeaponResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://adapter/Resources/WeaponResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "laser"
+DisplayName = "레이저건"
+Kind = 1
+Bpm = 70.0
+BaseDamage = 4.0
+PelletCount = 1
+SpreadDegrees = 0.0
+ChargeDamageMultiplier = 1.5
+ChargePelletCountMultiplier = 1.0
+TraitDescription = "TODO: 실질 구현 예정(연속 빔형 공격). 현재는 제단에서 장착만 가능하고 발사 시 로그만 출력된다."

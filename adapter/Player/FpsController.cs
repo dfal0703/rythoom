@@ -30,6 +30,32 @@ public partial class FpsController : CharacterBody3D
     /// <summary>PlayerCombat이 레이캐스트 원점으로 참조.</summary>
     public Camera3D Camera { get; private set; } = null!;
 
+    /// <summary>"충격탄" 스킬(shotgun_impact, 2026-08-14 사용자 요청) 관성 비행
+    /// 지속시간 — 이동안은 _PhysicsProcess의 WASD 이동이 Velocity를 덮어쓰지 않고,
+    /// 발사 반동으로 받은 속도가 중력만 받으며 그대로 유지된다(포물선 궤적). 이
+    /// 값이 곧 "날아갈때 잠시 무적" + "몬스터 충돌만 무시"의 최소 지속시간이기도
+    /// 하다(IsInvincible, LaunchImpact 참고).</summary>
+    [Export] public float ImpactFlightSeconds = 0.5f;
+
+    /// <summary>몬스터와 이 거리 이내면 아직 "겹쳐 있다"고 보고 몬스터 충돌 복구를
+    /// 미룬다("몬스터 끼임 방지", 2026-08-14 사용자 요청) — 플레이어 캡슐 반지름
+    /// (0.4)과 몬스터 캡슐 반지름을 넉넉히 더한 값.</summary>
+    [Export] public float ImpactStuckCheckRadius = 1.2f;
+
+    /// <summary>ImpactFlightSeconds가 다 지나도 0 밑으로는 안 내려가는 카운트다운 —
+    /// 0보다 크면 아직 관성 비행 중이라는 뜻.</summary>
+    private float _impactFlightTimer;
+
+    /// <summary>지금 "monster" 그룹 전체와 충돌 예외가 걸려 있는 중인지 — 비행이
+    /// 끝나도 몬스터와 겹쳐 있으면(IsOverlappingAnyMonster) 이 상태를 계속 유지한다.</summary>
+    private bool _impactMonsterCollisionIgnored;
+
+    /// <summary>비행/몬스터 충돌 무시 중인지 — 2026-08-14 기준 플레이어가 데미지를
+    /// 받는 시스템 자체가 아직 없어서 지금은 아무도 이 값을 읽지 않지만, 나중에
+    /// 플레이어 피격 판정이 생기면 여기를 먼저 확인해서 무적을 지키면 된다("날아갈때
+    /// 잠시 무적", 사용자 요청).</summary>
+    public bool IsInvincible => _impactFlightTimer > 0f || _impactMonsterCollisionIgnored;
+
     private SettingsManager? _settings;
     private float _sensitivityMultiplier = 1.0f;
 
@@ -63,23 +89,91 @@ public partial class FpsController : CharacterBody3D
         Vector3 velocity = Velocity;
         velocity.Y -= Gravity * (float)delta;
 
-        Vector2 inputDir = Vector2.Zero;
-        if (Input.IsKeyPressed(Key.W)) inputDir.Y += 1;
-        if (Input.IsKeyPressed(Key.S)) inputDir.Y -= 1;
-        if (Input.IsKeyPressed(Key.A)) inputDir.X -= 1;
-        if (Input.IsKeyPressed(Key.D)) inputDir.X += 1;
-        inputDir = inputDir.Normalized();
+        if (_impactFlightTimer > 0f)
+        {
+            // 관성 비행 중엔 WASD가 속도를 덮어쓰지 않는다 — 안 그러면 발사 반동으로
+            // 받은 속도가 다음 물리 프레임에 바로 취소돼서 순간이동처럼만 보인다.
+            // 수직 속도는 위에서 이미 중력을 받았으므로 자연스러운 포물선이 나온다.
+            _impactFlightTimer -= (float)delta;
+        }
+        else
+        {
+            Vector2 inputDir = Vector2.Zero;
+            if (Input.IsKeyPressed(Key.W)) inputDir.Y += 1;
+            if (Input.IsKeyPressed(Key.S)) inputDir.Y -= 1;
+            if (Input.IsKeyPressed(Key.A)) inputDir.X -= 1;
+            if (Input.IsKeyPressed(Key.D)) inputDir.X += 1;
+            inputDir = inputDir.Normalized();
 
-        Vector3 forward = -GlobalTransform.Basis.Z;
-        Vector3 right = GlobalTransform.Basis.X;
-        Vector3 moveDir = (forward * inputDir.Y + right * inputDir.X);
-        if (moveDir.LengthSquared() > 0)
-            moveDir = moveDir.Normalized();
+            Vector3 forward = -GlobalTransform.Basis.Z;
+            Vector3 right = GlobalTransform.Basis.X;
+            Vector3 moveDir = (forward * inputDir.Y + right * inputDir.X);
+            if (moveDir.LengthSquared() > 0)
+                moveDir = moveDir.Normalized();
 
-        velocity.X = moveDir.X * MoveSpeed;
-        velocity.Z = moveDir.Z * MoveSpeed;
+            velocity.X = moveDir.X * MoveSpeed;
+            velocity.Z = moveDir.Z * MoveSpeed;
+        }
 
         Velocity = velocity;
         MoveAndSlide();
+
+        if (_impactMonsterCollisionIgnored && _impactFlightTimer <= 0f && !IsOverlappingAnyMonster())
+        {
+            _impactMonsterCollisionIgnored = false;
+            SetMonsterCollisionIgnored(false);
+        }
+    }
+
+    /// <summary>"충격탄" 스킬(SkillCaster.ActivateShotgunImpact)이 발사 직후 호출 —
+    /// launchVelocity(보통 바라보는 방향의 반대) 방향으로 즉시 튕겨나가고,
+    /// ImpactFlightSeconds 동안 그 관성이 유지된다("공중 점프 잡기술"의 기반). 같은
+    /// 시간 동안 "monster" 그룹과의 물리 충돌을 무시해서(지형/장애물은 그대로 막힘)
+    /// 날아가다 몬스터에 걸려 멈추지 않는다.</summary>
+    public void LaunchImpact(Vector3 launchVelocity)
+    {
+        Velocity = launchVelocity;
+        _impactFlightTimer = ImpactFlightSeconds;
+
+        if (!_impactMonsterCollisionIgnored)
+        {
+            _impactMonsterCollisionIgnored = true;
+            SetMonsterCollisionIgnored(true);
+        }
+    }
+
+    /// <summary>"monster" 그룹(Enemy._Ready 참고) 전부에 대해 이 몸과의 충돌 예외를
+    /// 걸거나(ignored=true) 푼다 — CollisionLayer/Mask 자체를 바꾸는 대신 이
+    /// CharacterBody3D 하나의 예외 목록만 건드리므로, Projectile/ShotgunMine/
+    /// TickDamageEffect가 쓰는 Area3D 피격 판정(레이어 기반, "damageable" 그룹)에는
+    /// 전혀 영향을 주지 않는다.</summary>
+    private void SetMonsterCollisionIgnored(bool ignored)
+    {
+        foreach (Node node in GetTree().GetNodesInGroup("monster"))
+        {
+            if (node is not PhysicsBody3D body)
+                continue;
+            if (ignored)
+                AddCollisionExceptionWith(body);
+            else
+                RemoveCollisionExceptionWith(body);
+        }
+    }
+
+    /// <summary>"몬스터 끼임 방지"(2026-08-14 사용자 요청) — 비행이 끝나도 아직
+    /// 몬스터와 겹쳐 있으면(ImpactStuckCheckRadius 이내) 충돌 예외를 바로 풀지
+    /// 않는다. 겹친 채로 충돌을 복구하면 물리 엔진이 그 순간의 깊은 관통을 한
+    /// 프레임 만에 밀어내려다 튕기거나 서로 끼이는 문제가 생기기 때문 — 겹침이
+    /// 완전히 풀릴 때까지 매 프레임 다시 확인한다.</summary>
+    private bool IsOverlappingAnyMonster()
+    {
+        foreach (Node node in GetTree().GetNodesInGroup("monster"))
+        {
+            if (node is not Node3D body)
+                continue;
+            if (body.GlobalPosition.DistanceTo(GlobalPosition) <= ImpactStuckCheckRadius)
+                return true;
+        }
+        return false;
     }
 }
