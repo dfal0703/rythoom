@@ -104,6 +104,10 @@ public sealed class SkillCaster
     /// 맞춰 조정할 것).</summary>
     private const float ShotgunImpactLaunchSpeed = 18f;
 
+    /// <summary>발사 순간 플레이어 위치에 퍼지는 충격파 이펙트(ShockwaveEffect)의
+    /// 최종 반경(m, 2026-08-14 사용자 요청: "발사시 충격파가 퍼지는 이펙트 만들어줘").</summary>
+    private const float ShotgunImpactShockwaveRadius = 3f;
+
     /// <summary>다음 자동 연사가 나갈 시각(Conductor.SongPositionSeconds 기준) —
     /// Tick()이 매 프레임 이 시각을 지났는지만 확인한다.</summary>
     private double _shotgunSprayNextFireAtSeconds = double.PositiveInfinity;
@@ -469,7 +473,10 @@ public sealed class SkillCaster
     /// 소모 없이 판정 고정 Perfect), 그 반동으로 정확히 반대 방향으로 튕겨나간다
     /// (FpsController.LaunchImpact). "바라보는 방향"은 발사 순간의 카메라 정면을
     /// 기준으로 한 번만 계산 — 비행 중 시점을 돌려도 이미 정해진 궤적은 안
-    /// 바뀐다(사용자 지정: "바라보는 방향과 반대 방향으로 날아감").</summary>
+    /// 바뀐다(사용자 지정: "바라보는 방향과 반대 방향으로 날아감"). 발사와 동시에
+    /// 플레이어 발밑에서 충격파가 퍼지는 이펙트(ShockwaveEffect)를 스폰한다
+    /// (2026-08-14 사용자 요청: "발사시 충격파가 퍼지는 이펙트 만들어줘") — 데미지와는
+    /// 무관한 순수 시각 효과.</summary>
     private void ActivateShotgunImpact()
     {
         if (!_gameManager.TryGetWeapon("shotgun", out WeaponDefinition weapon))
@@ -483,6 +490,7 @@ public sealed class SkillCaster
         FireShotgunPellets(weapon, boosted, weapon.PelletCount);
 
         _controller.LaunchImpact(-forward * ShotgunImpactLaunchSpeed);
+        ShockwaveEffectSpawner.Spawn(_controller, _controller.GlobalPosition, ShotgunImpactShockwaveRadius);
         GD.Print("[SkillCaster] 충격탄 발동! 반동으로 튕겨나갑니다.");
     }
 

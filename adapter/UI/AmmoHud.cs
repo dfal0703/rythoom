@@ -50,26 +50,46 @@ public partial class AmmoHud : Control
     [Export] public Color AmmoIconBurningColorB = new(1f, 0.82f, 0.25f, 1f);
     [Export] public float AmmoIconBurningFlickerHz = 4f;
 
-    /// <summary>산탄 강화 단계(1~3강)에 비례해 잔탄 아이콘 "주변"에 그리는 불씨 오라
-    /// (2026-08-14 사용자 요청, 정정: "탄 주변 아니야. 잔탄 아이콘 주변이야" → 재수정:
-    /// "주위를 도는 느낌이 아니라 위로 솟는 느낌으로" + "강화 단계에 따라 강도
-    /// 다르게") — 아이콘 자체 색(채워짐/지뢰/난사 불꽃)은 전혀 안 건드리고, 그
-    /// 중심에서 위로 피어올랐다 옅어지며 사라지는 작은 불씨를 그린다(DrawSmokeEffect와
-    /// 같은 위상 순환 방식). 단계가 오를수록 개수뿐 아니라 치솟는 높이/크기/불투명도/
-    /// 순환 속도가 전부 같이 커져서 "강도"가 눈에 띄게 달라진다.</summary>
-    [Export] public Color BoostAuraColorA = new(1f, 0.4f, 0.05f, 1f);
-    [Export] public Color BoostAuraColorB = new(1f, 0.85f, 0.25f, 1f);
-    [Export] public float BoostAuraRiseHeight = 12f;
-    [Export] public float BoostAuraRiseHeightPerTier = 5f;
-    [Export] public float BoostAuraSwayAmount = 2.5f;
-    [Export] public float BoostAuraCycleSeconds = 1.0f;
-    /// <summary>단계 하나당 순환 주기가 이 비율만큼 빨라진다(예: 0.18이면 2강은
-    /// 3강은 더) — 높은 단계일수록 더 급박하게 타오르는 느낌.</summary>
-    [Export] public float BoostAuraCycleSpeedPerTier = 0.18f;
-    [Export] public float BoostAuraEmberRadius = 1.8f;
-    [Export] public float BoostAuraEmberRadiusPerTier = 0.6f;
-    [Export] public float BoostAuraAlphaBase = 0.55f;
+    /// <summary>산탄 강화 단계(1~3강)일 때 잔탄 탄창 전체를 감싸는 불꽃 하나
+    /// (2026-08-14 사용자 요청, 여러 차례 재수정을 거쳐 최종 변경 — 개별 불씨
+    /// 입자를 아무리 키우고 늘려도 "효과가 약해 보인다"는 피드백을 받아, 아이콘
+    /// 하나하나가 아니라 남은 탄 전체(탄창)를 감싸는 큰 불꽃 실루엣 하나로
+    /// 바꿨다) — 아이콘 자체 색은 전혀 안 건드리고, 그 뒤에 별개 폴리곤으로
+    /// 그린다. 남은 탄 스택의 맨 아래를 기저로 삼아 스택 전체 높이 + 단계별
+    /// 여분 높이만큼 위로 솟은 불꽃 실루엣을 그린다(DrawMagazineFlame 참고) —
+    /// 단계가 오를수록 폭/높이/불투명도뿐 아니라 겹쳐 그리는 불꽃 가닥 수(1강=1,
+    /// 2강=2, 3강=3)까지 늘어나 "작은 봉화"에서 "큰 화톳불"로 커지는 느낌을 낸다.</summary>
+    [Export] public Color BoostFlameColorBase = new(0.95f, 0.25f, 0.03f, 0.85f);
+    [Export] public Color BoostFlameColorTip = new(1f, 0.88f, 0.3f, 0.95f);
+    [Export] public float BoostFlameWidth = 16f;
+    [Export] public float BoostFlameWidthPerTier = 6f;
+    /// <summary>탄 스택 맨 위(가장 위 남은 탄) 위로 불꽃이 추가로 더 솟아오르는
+    /// 높이 — 여기에 스택 자체 높이가 더해져 불꽃의 최종 높이가 된다.</summary>
+    [Export] public float BoostFlameExtraHeight = 10f;
+    [Export] public float BoostFlameExtraHeightPerTier = 9f;
+    /// <summary>불꽃 몸통 중간이 좌우로 흔들리는 폭(px) — 기저/끝은 항상 고정이고
+    /// 중간이 가장 많이 흔들린다(DrawFlameLick의 bump 함수).</summary>
+    [Export] public float BoostFlameWaveAmplitude = 3.5f;
+    [Export] public float BoostFlameWaveSpeed = 5f;
+    [Export] public float BoostFlameWaveFreq = 2.6f;
+    /// <summary>강화 단계가 올라 불꽃 가닥이 여러 개가 될 때 가닥 사이 가로 간격(px).</summary>
+    [Export] public float BoostFlameLickSpacing = 7f;
+    [Export] public float BoostAuraAlphaBase = 0.6f;
     [Export] public float BoostAuraAlphaPerTier = 0.15f;
+
+    /// <summary>불꽃 실루엣의 폭 비율 제어점 — (높이 비율 0~1, 그 높이에서의 반폭
+    /// 비율). 기저(0.0)는 어느 정도 폭이 있다가 살짝 위(0.15)에서 가장 넓어지고
+    /// (몸통), 끝(1.0)은 0으로 좁아져 뾰족하게 마무리된다 — 전형적인 촛불/횃불
+    /// 실루엣 프로파일.</summary>
+    private static readonly (float Hi, float WidthRatio)[] FlameProfile =
+    {
+        (0.00f, 0.55f),
+        (0.15f, 0.90f),
+        (0.35f, 0.72f),
+        (0.60f, 0.46f),
+        (0.82f, 0.20f),
+        (1.00f, 0.00f),
+    };
 
     /// <summary>과열 재장전 중 잔탄 아이콘 옆에 그리는 연기 이펙트(2026-08-14 사용자
     /// 요청) — 잔탄 아이콘 왼쪽 끝에서 이만큼 더 떨어진 자리에서 시작해 위로
@@ -147,6 +167,19 @@ public partial class AmmoHud : Control
         float left = center.X - AmmoIconOffsetX - AmmoIconWidth;
         float top = center.Y - (maxAmmo - 1) * AmmoIconSpacing / 2f;
 
+        // 개별 아이콘보다 먼저 그려서 아이콘들이 불꽃 위에 겹쳐 보이게 한다 —
+        // 남은 탄이 아니라 탄창 전체(index 0~maxAmmo-1)를 감싸는 불꽃 하나
+        // (2026-08-14 사용자 요청: "남은 탄환에만 적용되는게 아닌, 전체 탄환에
+        // 적용되게 해줘" — 강화 버프는 탄약 개수와 무관하게 켜져 있으므로 탄이
+        // 얼마나 남았든 항상 탄창 전체 길이만큼 불꽃이 감싼다).
+        if (boostTier > 0)
+        {
+            float stackTopY = top - AmmoIconHeight / 2f;
+            float stackBottomY = top + (maxAmmo - 1) * AmmoIconSpacing + AmmoIconHeight / 2f;
+            Vector2 basePos = new(left + AmmoIconWidth / 2f, stackBottomY);
+            DrawMagazineFlame(basePos, stackBottomY - stackTopY, boostTier);
+        }
+
         for (int i = 0; i < maxAmmo; i++)
         {
             float y = top + i * AmmoIconSpacing;
@@ -161,8 +194,6 @@ public partial class AmmoHud : Control
             {
                 Color color = mineCharged && i == firstFilledIndex ? AmmoIconMineColor : filledColor;
                 DrawColoredPolygon(triangle, color);
-                if (boostTier > 0)
-                    DrawBoostAura(new Vector2(left + AmmoIconWidth / 2f, y), boostTier, i);
             }
             else
             {
@@ -172,33 +203,143 @@ public partial class AmmoHud : Control
         }
     }
 
-    /// <summary>탄 아이콘 하나의 중심에서 위로 피어올랐다 옅어지며 사라지는 작은
-    /// 불씨들 — 아이콘 자체(색/모양)는 전혀 안 건드리고 그 "주변"에만 그린다
-    /// (2026-08-14 사용자 요청). DrawSmokeEffect와 같은 위상 순환(phase 0→1이
-    /// 한 번 솟았다 사라지는 한 주기) 방식이되, 색은 위로 갈수록 A(진한 주황)에서
-    /// B(밝은 노랑)로 바뀌고 커졌다가 옅어지는 대신 작아지며 사라지게 해서 "솟아
-    /// 오르는 불씨" 느낌을 낸다. 개수/치솟는 높이/크기/불투명도/순환 속도가 전부
-    /// 강화 단계(1~3강)에 비례해서 커져 단계별 "강도" 차이가 뚜렷하게 보인다.
-    /// iconIndex를 위상에 섞어 세로로 나열된 아이콘들이 전부 같은 박자로 솟지
-    /// 않게 어긋내둔다.</summary>
-    private void DrawBoostAura(Vector2 iconCenter, int tier, int iconIndex)
+    /// <summary>남은 탄 스택 맨 아래(basePos)를 기저로 삼아, 스택 전체 높이
+    /// (stackHeight) + 단계별 여분 높이만큼 위로 솟는 불꽃을 그린다. 단계가
+    /// 오를수록 불꽃 가닥 수(1강=1, 2강=2, 3강=3)도 늘어 옆으로 살짝 퍼진
+    /// "화톳불" 모양이 된다 — 가닥마다 서로 다른 위상을 써서 따로따로
+    /// 일렁인다.</summary>
+    private void DrawMagazineFlame(Vector2 basePos, float stackHeight, int tier)
     {
-        int emberCount = tier + 1; // 1강=2개, 2강=3개, 3강=4개.
-        float riseHeight = BoostAuraRiseHeight + tier * BoostAuraRiseHeightPerTier;
-        float emberRadius = BoostAuraEmberRadius + tier * BoostAuraEmberRadiusPerTier;
-        float alphaScale = Mathf.Min(1f, BoostAuraAlphaBase + tier * BoostAuraAlphaPerTier);
-        double cycleSeconds = BoostAuraCycleSeconds / (1.0 + (tier - 1) * BoostAuraCycleSpeedPerTier);
+        int lickCount = tier; // 1강=1가닥, 2강=2가닥, 3강=3가닥.
+        float width = BoostFlameWidth + tier * BoostFlameWidthPerTier;
+        float height = stackHeight + BoostFlameExtraHeight + tier * BoostFlameExtraHeightPerTier;
+        float alphaIntensity = Mathf.Min(1f, BoostAuraAlphaBase + tier * BoostAuraAlphaPerTier);
         double now = Time.GetTicksMsec() / 1000.0;
 
-        for (int i = 0; i < emberCount; i++)
+        for (int lick = 0; lick < lickCount; lick++)
         {
-            float phase = (float)((now / cycleSeconds + (double)i / emberCount + iconIndex * 0.13) % 1.0);
-            float y = -phase * riseHeight;
-            float xJitter = Mathf.Sin(phase * Mathf.Tau * 2f + i + iconIndex) * BoostAuraSwayAmount;
-            float radius = Mathf.Lerp(emberRadius, emberRadius * 0.35f, phase);
-            Color color = BoostAuraColorA.Lerp(BoostAuraColorB, phase) with { A = (1f - phase) * alphaScale };
-            DrawCircle(iconCenter + new Vector2(xJitter, y), radius, color);
+            float offsetX = (lick - (lickCount - 1) / 2f) * BoostFlameLickSpacing;
+            double phaseSeed = lick * 2.3;
+            // 가닥 전체 높이도 살짝 숨쉬듯 흔들어서(기둥이 순간마다 조금씩 더
+            // 솟았다 가라앉았다 함) 정적인 실루엣이 아니라 살아있는 불꽃처럼
+            // 보이게 한다 — sway와 다른 배속을 써서 서로 안 겹친다.
+            float breathe = 1f + Flicker(now * BoostFlameWaveSpeed * 0.55 + phaseSeed * 1.7) * 0.1f;
+            DrawFlameLick(basePos + new Vector2(offsetX, 0f),
+                height * (1f - lick * 0.1f) * breathe, width * (1f - lick * 0.12f),
+                now, phaseSeed, alphaIntensity, BoostFlameColorBase, BoostFlameColorTip);
         }
+    }
+
+    /// <summary>서로 배수 관계가 아닌 세 개의 사인파를 더한 값(대략 -1~1) — 단일
+    /// 사인파는 기계적으로 규칙적으로 보여서, 실제 불꽃처럼 불규칙하게 일렁이는
+    /// flicker를 노이즈 텍스처 없이 흉내내는 흔한 방법이다.</summary>
+    private static float Flicker(double t) => (float)(
+        System.Math.Sin(t * 1.0) * 0.5 +
+        System.Math.Sin(t * 1.7 + 1.7) * 0.3 +
+        System.Math.Sin(t * 2.9 + 0.4) * 0.2);
+
+    /// <summary>제어점 사이를 직선으로 잇는 대신 곡선(Catmull-Rom)으로 채워 넣을
+    /// 구간당 세부 분할 수 — 클수록 더 매끄럽다(2026-08-14 재수정: "조금만 더
+    /// 자연스럽게" → 속불 레이어는 과했다는 피드백으로 되돌리고, 대신 각진 직선
+    /// 윤곽선 자체를 곡선으로 부드럽게 하는 쪽으로 바꿨다).</summary>
+    private const int FlameCurveSegments = 5;
+
+    /// <summary>Catmull-Rom 스플라인 — p1→p2 구간을 t(0~1)로 보간, 앞뒤 점(p0,p3)으로
+    /// 접선을 잡아서 직선 연결과 달리 각 제어점에서 부드럽게 꺾인다.</summary>
+    private static Vector2 CatmullRom(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
+    {
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return 0.5f * (
+            2f * p1 +
+            (-p0 + p2) * t +
+            (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+            (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
+    }
+
+    /// <summary>제어점 몇 개(controlPoints)와 각 점에 대응하는 색 보간용 값
+    /// (controlHi)을 받아, Catmull-Rom으로 그 사이를 채운 매끄러운 점/값 배열을
+    /// 만든다. 양 끝 구간은 바깥쪽 접선 점이 없으므로 자기 자신을 복제해서
+    /// 끝점에서 튀지 않게 한다(clamped Catmull-Rom).</summary>
+    private static void BuildSmoothEdge(Vector2[] controlPoints, float[] controlHi, out Vector2[] outPoints, out float[] outHi)
+    {
+        int n = controlPoints.Length;
+        int total = (n - 1) * FlameCurveSegments + 1;
+        outPoints = new Vector2[total];
+        outHi = new float[total];
+
+        int idx = 0;
+        for (int i = 0; i < n - 1; i++)
+        {
+            Vector2 p0 = controlPoints[System.Math.Max(i - 1, 0)];
+            Vector2 p1 = controlPoints[i];
+            Vector2 p2 = controlPoints[i + 1];
+            Vector2 p3 = controlPoints[System.Math.Min(i + 2, n - 1)];
+
+            int steps = (i == n - 2) ? FlameCurveSegments + 1 : FlameCurveSegments; // 마지막 구간만 끝점까지 포함.
+            for (int s = 0; s < steps; s++)
+            {
+                float t = (float)s / FlameCurveSegments;
+                outPoints[idx] = CatmullRom(p0, p1, p2, p3, t);
+                outHi[idx] = Mathf.Lerp(controlHi[i], controlHi[i + 1], t);
+                idx++;
+            }
+        }
+    }
+
+    /// <summary>불꽃 한 겹 — FlameProfile 제어점으로 기저는 넓고 끝은 뾰족한
+    /// 실루엣의 오른쪽/왼쪽 변을 각각 계산한 뒤, 몸통 중간이 가장 많이 흔들리도록
+    /// (bump = 0(기저)→1(중간)→0(끝)) Flicker(다중 사인파)를 더한다. 좌/우 변은
+    /// 서로 다른 위상(phaseSeed와 +2.4rad 오프셋)을 써서 대칭이 아니라 자연스럽게
+    /// 어긋나며 흔들린다. 각진 6개 제어점을 그대로 폴리곤 정점으로 쓰지 않고
+    /// BuildSmoothEdge로 매끄러운 곡선으로 채운 뒤 그린다 — 직선 다각형 특유의
+    /// 각진 느낌을 없앤다. 색은 DrawPolygon의 정점별 컬러 배열로 colorBase(기저)
+    /// 에서 colorTip(끝)까지 그라디언트를 준다.</summary>
+    private void DrawFlameLick(Vector2 basePos, float height, float width, double now, double phaseSeed,
+        float alphaIntensity, Color colorBase, Color colorTip)
+    {
+        int n = FlameProfile.Length;
+        var right = new Vector2[n];
+        var left = new Vector2[n];
+        var hiValues = new float[n];
+
+        for (int i = 0; i < n; i++)
+        {
+            var (hi, widthRatio) = FlameProfile[i];
+            hiValues[i] = hi;
+            float halfWidth = width * 0.5f * widthRatio;
+            float y = -hi * height;
+            float bump = 4f * hi * (1f - hi); // 0(기저/끝) → 1(중간).
+            float swayR = Flicker(now * BoostFlameWaveSpeed + hi * BoostFlameWaveFreq + phaseSeed) * BoostFlameWaveAmplitude * bump;
+            float swayL = Flicker(now * BoostFlameWaveSpeed + hi * BoostFlameWaveFreq + phaseSeed + 2.4) * BoostFlameWaveAmplitude * bump;
+
+            right[i] = basePos + new Vector2(halfWidth + swayR, y);
+            left[i] = basePos + new Vector2(-halfWidth + swayL, y);
+        }
+
+        BuildSmoothEdge(right, hiValues, out var smoothRight, out var smoothRightHi);
+        BuildSmoothEdge(left, hiValues, out var smoothLeft, out var smoothLeftHi);
+
+        Color ColorAt(float hi) =>
+            colorBase.Lerp(colorTip, hi) with { A = colorBase.A * (1f - hi * 0.25f) * alphaIntensity };
+
+        var points = new Vector2[smoothRight.Length + smoothLeft.Length - 1];
+        var colors = new Color[points.Length];
+        int idx = 0;
+        for (int i = 0; i < smoothRight.Length; i++) // 기저 → 끝(오른쪽 변).
+        {
+            points[idx] = smoothRight[i];
+            colors[idx] = ColorAt(smoothRightHi[i]);
+            idx++;
+        }
+        for (int i = smoothLeft.Length - 2; i >= 0; i--) // 끝 바로 아래 → 기저(왼쪽 변, 끝점은 이미 넣었으니 제외).
+        {
+            points[idx] = smoothLeft[i];
+            colors[idx] = ColorAt(smoothLeftHi[i]);
+            idx++;
+        }
+
+        DrawPolygon(points, colors);
     }
 
     /// <summary>두 불꽃색 사이를 사인파로 왕복하는 색 — 실제 경과 시간(Time.GetTicksMsec)

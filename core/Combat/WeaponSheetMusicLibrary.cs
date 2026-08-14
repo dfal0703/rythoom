@@ -82,8 +82,9 @@ public static class WeaponSheetMusicLibrary
             "shotgun",
         });
 
-    // [롱 시작(0박)] [롱(0.5박)] [롱(1박)] [롱(1.5박)] [롱(2박)] [롱(2.5박)] [롱 끝(3박)]
-    // [-] — 0박에서 눌러 3박까지 놓지 않는 롱노트 하나(사용자 지정: "롱,롱,롱,롱,롱,롱,롱").
+    // [롱 시작(0박)] [롱(0.5박)] [롱(1박)] [롱(1.5박)] [롱(2박)] [롱(2.5박)] [롱(3박)]
+    // [롱 끝(3.5박)] — 0박에서 눌러 마디 끝(3.5박)까지 놓지 않는 롱노트 하나(2026-08-14
+    // 재수정: "롱,롱,롱,롱,롱,롱,롱" → "롱,롱,롱,롱,롱,롱,롱,롱" — 마지막 칸까지 전부 채움).
     private static readonly SheetMusic ShotgunImpact = new("shotgun_impact",
         new BeatNote?[]
         {
@@ -93,8 +94,8 @@ public static class WeaponSheetMusicLibrary
             new BeatNote("shotgun", NoteKind.Hold),
             new BeatNote("shotgun", NoteKind.Hold),
             new BeatNote("shotgun", NoteKind.Hold),
+            new BeatNote("shotgun", NoteKind.Hold),
             new BeatNote("shotgun", NoteKind.HoldEnd),
-            null,
         });
 
     private static readonly IReadOnlyDictionary<string, SheetMusic[]> KnownSheets = new Dictionary<string, SheetMusic[]>
