@@ -123,10 +123,14 @@ public partial class AmmoHud : Control
     [Export] public int SmokePuffCount = 6;
     [Export] public float SmokeCycleSeconds = 1.6f;
 
-    // 2026-08-18 사용자 요청: "reloading 문구 조금만 위로 올려줘" — 40 → 48(위쪽으로
-    // 갈수록 화면 Y좌표가 작아지는 방향이라 값을 키움).
-    [Export] public float ReloadTextOffsetY = 48f;
-    [Export] public float ReloadBarOffsetY = 58f;
+    // 2026-08-18 사용자 요청: "reloading 문구 조금만 위로 올려줘"(40→48) → 재수정:
+    // "리로딩 문구 위로 올리고, 바도 같이 자연스럽게 올려줘.지금 겹쳐있어" — 텍스트
+    // baseline(48)에서 바 상단(58)까지 겨우 10px라, 16pt 텍스트가 baseline 위로
+    // 솟는 높이(약 20px)보다 좁아서 바가 글자 중간을 파고들었다. 텍스트를 더
+    // 위로(48→62) 올리고, 바는 텍스트 위로 확실히 떨어지도록 더 멀리(58→84,
+    // 텍스트와 22px 간격) 같이 올렸다.
+    [Export] public float ReloadTextOffsetY = 62f;
+    [Export] public float ReloadBarOffsetY = 84f;
     [Export] public float ReloadBarWidth = 90f;
     [Export] public float ReloadBarHeight = 6f;
     [Export] public int ReloadFontSize = 16;
