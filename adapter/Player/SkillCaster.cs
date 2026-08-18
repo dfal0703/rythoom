@@ -59,6 +59,15 @@ public sealed class SkillCaster
     /// ChargePelletCountMultiplier가 곱해진 값) 위에 곱해지므로, 차지로 쏜
     /// 지뢰탄은 차지 보너스와 지뢰 보너스가 함께 반영된다(2026-08-14 사용자
     /// 요청: "충전된 지뢰탄도 차지에 의한 영향을 받아야 해").</summary>
+    /// <summary>2026-08-18 사용자 요청: "탄 발사시 조금의 화면 흔들림을 넣어줘.
+    /// (산탄총에만 적용)" → 재수정: "카메라 흔들림이 전혀 안느껴져. 다시" — 처음
+    /// 값(0.25)은 FpsController.Shake의 감쇠 구조(트라우마 제곱)와 겹쳐 사실상
+    /// 안 보일 정도로 작았다. 산탄총이 실제로 뭔가를 쏘는 두 지점(FireShotgunPellets/
+    /// FireShotgunMines, 기본/차지/난사 자동발사/충격탄 반동샷 전부 이 둘을 거침)
+    /// 에서 한 번씩 FpsController.Shake를 호출한다. 다른 무기(레이저/저격/근접)는
+    /// 아직 이 발사 경로를 안 쓰므로 자연히 흔들리지 않는다.</summary>
+    private const float ShotgunFireShakeTrauma = 0.8f;
+
     private const string ShotgunMineId = "shotgun_mine";
     private const double ShotgunMineSpreadMultiplier = 5.5;
     private const double ShotgunMinePelletCountMultiplier = 3.0;
@@ -76,10 +85,12 @@ public sealed class SkillCaster
 
     /// <summary>산탄총 콤보 스킬 "산탄 난사"(shotgun_spray, 2026-08-14 사용자 요청) —
     /// 발동 즉시 탄창이 최대로 채워지고, 3초(2026-08-14 재수정: 5→3→4→3초) 동안
-    /// 0.2초마다 자동으로 일반탄이 나간다(판정 고정 Perfect, 탄약 소모 없음).
-    /// MaxTier=1이라 재발동해도 단계는 그대로고 지속시간/탄창 완충만 갱신된다
-    /// (BuffTracker 재사용 — 산탄 강화와 같은 인프라, 여긴 그냥 단일 단계 버프로만
-    /// 쓴다). 버프 바 아이콘 문구는 항상 "난사" 고정(BuffTracker.SetLabel).
+    /// ShotgunSprayIntervalSeconds(2026-08-18 재수정: "난사 스킬의 사격 간격 더
+    /// 줄여줘" — 0.2→0.12→0.15초)마다 자동으로 일반탄이 나간다(판정 고정 Perfect,
+    /// 탄약 소모 없음). MaxTier=1이라 재발동해도 단계는 그대로고 지속시간/탄창
+    /// 완충만 갱신된다(BuffTracker 재사용 — 산탄 강화와 같은 인프라, 여긴 그냥
+    /// 단일 단계 버프로만 쓴다). 버프 바 아이콘 문구는 항상 "난사" 고정
+    /// (BuffTracker.SetLabel).
     ///
     /// 대가로 난사가 끝나면 탄창이 비고 "과열" 재장전이 걸린다(2026-08-14 사용자
     /// 요청: "난사 후에는 과열로 인해 재장전 시간이 2배로") — Tick()의 활성→비활성
@@ -88,7 +99,7 @@ public sealed class SkillCaster
     private const string ShotgunSprayLabel = "난사";
     private const int ShotgunSprayMaxTier = 1;
     private const double ShotgunSprayDurationSeconds = 3.0;
-    private const double ShotgunSprayIntervalSeconds = 0.2;
+    private const double ShotgunSprayIntervalSeconds = 0.15;
     private const double ShotgunOverheatReloadMultiplier = 2.0;
 
     /// <summary>산탄총 콤보 스킬 "충격탄"(shotgun_impact, 2026-08-14 사용자 요청) —
@@ -193,7 +204,7 @@ public sealed class SkillCaster
     public bool IsShotgunOverheated => _shotgunAmmo.IsOverheated;
 
     /// <summary>매 프레임 PlayerCombat이 호출(PlayerCombat._Process) — "산탄 난사"
-    /// 버프가 활성 상태면 ShotgunSprayIntervalSeconds(0.2초)마다 자동으로 일반탄을
+    /// 버프가 활성 상태면 ShotgunSprayIntervalSeconds(0.15초)마다 자동으로 일반탄을
     /// 쏜다(판정 고정 Perfect, 탄약 소모 없음, 2026-08-14 사용자 요청). 버프가 막
     /// 끝난 순간(활성→비활성 전환)이면 탄창을 강제로 비우고 평소보다
     /// ShotgunOverheatReloadMultiplier(2배) 오래 걸리는 "과열" 재장전을 시작한다
@@ -330,6 +341,8 @@ public sealed class SkillCaster
     /// IDamageable.TakeDamage에 동일하게 흘려보낸다.</summary>
     private void FireShotgunPellets(WeaponDefinition weapon, double damagePerPellet, int pelletCount, bool burning = false)
     {
+        _controller.Shake(ShotgunFireShakeTrauma);
+
         var camera = _controller.Camera;
         Vector3 forward = -camera.GlobalTransform.Basis.Z;
         Vector3 spawnPosition = camera.GlobalPosition + forward * _muzzleOffset;
@@ -364,6 +377,8 @@ public sealed class SkillCaster
     /// 무관하게 항상 같은 스프레드로 나가도록 되돌렸다.)</summary>
     private void FireShotgunMines(WeaponDefinition weapon, double damagePerPellet, int basePelletCount)
     {
+        _controller.Shake(ShotgunFireShakeTrauma);
+
         var camera = _controller.Camera;
         Vector3 forward = -camera.GlobalTransform.Basis.Z;
         Vector3 spawnPosition = camera.GlobalPosition + forward * _muzzleOffset;
@@ -460,7 +475,7 @@ public sealed class SkillCaster
 
     /// <summary>산탄총 콤보 스킬 "산탄 난사" — 발동 즉시 탄창을 최대로 채우고
     /// (AmmoMagazine.RefillInstantly), ShotgunSprayDurationSeconds(3초) 동안 Tick()이
-    /// 0.2초마다 자동으로 일반탄을 쏘게 하는 버프를 건다. 첫 발은 다음 프레임
+    /// 0.15초마다 자동으로 일반탄을 쏘게 하는 버프를 건다. 첫 발은 다음 프레임
     /// Tick() 호출 때 바로 나가도록 _shotgunSprayNextFireAtSeconds를 지금 시각으로
     /// 맞춘다(대기 없이 즉발). 버프 바 아이콘 문구는 항상 "난사" 고정(2026-08-14
     /// 사용자 요청).</summary>

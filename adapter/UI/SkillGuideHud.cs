@@ -69,14 +69,25 @@ public partial class SkillGuideHud : Control
         DrawGuideText();
     }
 
+    /// <summary>2026-08-18 사용자 요청: "전탄 보유 중으로부터, 모든 탄 4초 안에
+    /// 사용시, 난사처럼 과열 걸려서 재장전 시간 2배 걸리게 해줘. 스킬 가이드에
+    /// 추가해주고." — 콤보 악보처럼 등록된 스킬은 아니지만, 탄약 시스템이 있는
+    /// 무기(MaxAmmo > 0, 지금은 산탄총뿐)라면 항상 적용되는 무기 특성이라 콤보
+    /// 목록 맨 아래에 한 줄 더 붙인다(AmmoMagazine.TryConsume 참고 — 실제 3초/2배
+    /// 수치도 여기서 그대로 가져옴).</summary>
+    private const string OverheatGuideLine = "전탄 상태에서 3초 안에 모두 쏘면 총이 과열돼 재장전 시간이 2배가 돼.";
+
     private void DrawGuideText()
     {
         Font font = ThemeDB.FallbackFont;
         string weaponId = _gameManager.EquippedWeaponId ?? "";
-        string weaponName = _gameManager.TryGetWeapon(weaponId, out var weapon) ? weapon.DisplayName : weaponId;
+        bool hasWeapon = _gameManager.TryGetWeapon(weaponId, out var weapon);
+        string weaponName = hasWeapon ? weapon.DisplayName : weaponId;
         string title = string.IsNullOrEmpty(weaponName) ? "스킬 가이드" : $"스킬 가이드 — {weaponName}";
 
         List<string> lines = BuildSkillLines(weaponId);
+        if (hasWeapon && weapon.MaxAmmo > 0)
+            lines.Add(OverheatGuideLine);
 
         Vector2 titleSize = font.GetStringSize(title, HorizontalAlignment.Left, -1f, TitleFontSize);
         var lineSizes = new Vector2[lines.Count];

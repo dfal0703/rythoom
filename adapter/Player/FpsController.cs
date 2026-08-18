@@ -59,17 +59,79 @@ public partial class FpsController : CharacterBody3D
     private SettingsManager? _settings;
     private float _sensitivityMultiplier = 1.0f;
 
+    /// <summary>2026-08-18 사용자 요청: "탄 발사시 조금의 화면 흔들림을 넣어줘.
+    /// (산탄총에만 적용)" → 재수정: "카메라 흔들림이 전혀 안느껴져. 다시" —
+    /// SkillCaster.FireShotgunPellets/FireShotgunMines가 Shake()를 호출한다.
+    /// 처음엔 카메라 "위치"만, 그것도 트라우마를 제곱해서 흔들었더니(0.25 트라우마
+    /// → 제곱하면 0.0625, 여기에 5cm를 곱하면 3mm 수준) 사실상 안 보일 정도로
+    /// 미세했다 — 재작성: 위치 오프셋을 훨씬 키우고(그것도 제곱이 아니라 트라우마
+    /// 값 그대로 선형으로 적용), FPS 카메라 흔들림에서 훨씬 체감이 큰 "회전"
+    /// 흔들림(롤+요 잔떨림)을 추가했다. 마우스 시점이 실제로 쓰는 축은 피치(Camera.
+    /// Rotation.X, RotateX로 상대 회전+클램프)뿐이라 그 축은 절대 안 건드리고, 다른
+    /// 코드가 전혀 안 쓰는 Y(요)·Z(롤) 축에만 흔들림을 얹는다 — 그래서 마우스
+    /// 입력과 절대 충돌(드리프트)하지 않는다.</summary>
+    [Export] public float ShakeDecayPerSecond = 6f;
+    [Export] public float ShakeMaxOffset = 0.16f;
+    [Export] public float ShakeMaxRollDegrees = 3.5f;
+    [Export] public float ShakeMaxYawDegrees = 1.8f;
+
+    private float _shakeTrauma;
+    private Vector3 _cameraBasePosition;
+
     public override void _Ready()
     {
         FloorMaxAngle = Mathf.DegToRad(FloorMaxAngleDegrees);
 
         Camera = GetNode<Camera3D>(CameraPath);
         Input.MouseMode = Input.MouseModeEnum.Captured;
+        _cameraBasePosition = Camera.Position;
 
         _settings = GetNode<SettingsManager>("/root/SettingsManager");
         _sensitivityMultiplier = _settings.MouseSensitivity;
         _settings.SettingsChanged += () => _sensitivityMultiplier = _settings.MouseSensitivity;
     }
+
+    /// <summary>화면 흔들림 한 번 추가(누적, 최대 1) — SkillCaster가 산탄총을 쏠
+    /// 때마다 호출.</summary>
+    public void Shake(float trauma)
+    {
+        _shakeTrauma = Mathf.Min(1f, _shakeTrauma + trauma);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_shakeTrauma <= 0f)
+            return;
+
+        _shakeTrauma = Mathf.Max(0f, _shakeTrauma - ShakeDecayPerSecond * (float)delta);
+        float amount = _shakeTrauma;
+        double now = Time.GetTicksMsec() / 1000.0;
+
+        float offsetX = Flicker(now * 45.0) * ShakeMaxOffset * amount;
+        float offsetY = Flicker(now * 45.0 + 5.7) * ShakeMaxOffset * amount;
+        Camera.Position = _cameraBasePosition + new Vector3(offsetX, offsetY, 0f);
+
+        var rot = Camera.Rotation;
+        rot.Y = Flicker(now * 35.0 + 4.1) * Mathf.DegToRad(ShakeMaxYawDegrees) * amount;
+        rot.Z = Flicker(now * 35.0 + 1.3) * Mathf.DegToRad(ShakeMaxRollDegrees) * amount;
+        Camera.Rotation = rot;
+
+        if (_shakeTrauma <= 0f)
+        {
+            Camera.Position = _cameraBasePosition;
+            var restRot = Camera.Rotation;
+            restRot.Y = 0f;
+            restRot.Z = 0f;
+            Camera.Rotation = restRot;
+        }
+    }
+
+    /// <summary>서로 배수 관계가 아닌 세 사인파를 더한 값(대략 -1~1) — AmmoHud.Flicker와
+    /// 같은 방식으로 불규칙한 떨림을 흉내낸다.</summary>
+    private static float Flicker(double t) => (float)(
+        System.Math.Sin(t * 1.0) * 0.5 +
+        System.Math.Sin(t * 1.7 + 1.7) * 0.3 +
+        System.Math.Sin(t * 2.9 + 0.4) * 0.2);
 
     public override void _UnhandledInput(InputEvent @event)
     {

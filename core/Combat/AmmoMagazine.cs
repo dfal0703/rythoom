@@ -12,6 +12,19 @@ namespace Rythoom.Core.Combat;
 /// </summary>
 public sealed class AmmoMagazine
 {
+    /// <summary>2026-08-18 사용자 요청: "전탄 보유 중으로부터, 모든 탄 4초 안에
+    /// 사용시, 난사처럼 과열 걸려서 재장전 시간 2배 걸리게 해줘" → 재수정: "과열
+    /// 시간 3초로 줄여" — 탄창이 가득 찬 상태에서 소비가 시작된 시각
+    /// (_depletionStartSeconds)을 기억해뒀다가, 그로부터 OverheatWindowSeconds
+    /// (3초)안에 탄창이 완전히(0발까지) 소진되면 평소 배율 대신
+    /// OverheatReloadMultiplier(난사 과열과 동일 2배)로 재장전을 건다. 탄창이 가득
+    /// 찬 상태가 아닐 때(이미 몇 발 쓴 상태)의 소비는 이 시각을 갱신하지 않는다 —
+    /// "전탄 보유 중으로부터"라는 조건이 항상 최초로 쏜 순간을 기준으로 삼아야
+    /// 하기 때문.</summary>
+    private const double OverheatWindowSeconds = 3.0;
+    private const double OverheatReloadMultiplier = 2.0;
+    private double _depletionStartSeconds = double.NegativeInfinity;
+
     private readonly int _maxAmmo;
     private readonly double _reloadSeconds;
     private double _reloadCompleteAtSeconds = double.NegativeInfinity;
@@ -64,16 +77,23 @@ public sealed class AmmoMagazine
     }
 
     /// <summary>한 발 소비 시도 — 재장전 중이거나 탄이 없으면 false(호출부는 아무 것도
-    /// 쏘면 안 됨). 성공하면 탄을 1 줄이고, 그 결과 0이 되면 자동으로(평소 배율로)
-    /// 재장전을 시작한다.</summary>
+    /// 쏘면 안 됨). 성공하면 탄을 1 줄이고, 그 결과 0이 되면 자동으로 재장전을
+    /// 시작한다 — 전탄 상태에서 시작해 OverheatWindowSeconds 안에 다 썼으면 "과열"
+    /// (2배 시간)로, 아니면 평소 배율로.</summary>
     public bool TryConsume(double nowSeconds)
     {
         if (IsReloading(nowSeconds) || Ammo <= 0)
             return false;
 
+        if (Ammo == _maxAmmo)
+            _depletionStartSeconds = nowSeconds;
+
         Ammo--;
         if (Ammo <= 0)
-            StartReload(nowSeconds);
+        {
+            bool overheated = nowSeconds - _depletionStartSeconds <= OverheatWindowSeconds;
+            StartReload(nowSeconds, overheated ? OverheatReloadMultiplier : 1.0, overheated);
+        }
         return true;
     }
 
