@@ -1,0 +1,42 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://adapter/Combat/DeathPuffEffect.cs" id="1"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_Puff"]
+radius = 0.22
+height = 0.44
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Puff"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.32, 0.32, 0.36, 0.55)
+cull_mode = 2
+
+[node name="EnemyDeathEffect" type="Node3D"]
+script = ExtResource("1")
+Duration = 0.5
+DriftDistance = 0.3
+EndScale = 2.0
+
+[node name="Puff1" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.3, 0)
+mesh = SubResource("SphereMesh_Puff")
+material_override = SubResource("StandardMaterial3D_Puff")
+
+[node name="Puff2" type="MeshInstance3D" parent="."]
+position = Vector3(0.15, 0.5, 0.1)
+scale = Vector3(0.8, 0.8, 0.8)
+mesh = SubResource("SphereMesh_Puff")
+material_override = SubResource("StandardMaterial3D_Puff")
+
+[node name="Puff3" type="MeshInstance3D" parent="."]
+position = Vector3(-0.15, 0.45, -0.1)
+scale = Vector3(0.9, 0.9, 0.9)
+mesh = SubResource("SphereMesh_Puff")
+material_override = SubResource("StandardMaterial3D_Puff")
+
+[node name="Puff4" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.65, 0.05)
+scale = Vector3(0.7, 0.7, 0.7)
+mesh = SubResource("SphereMesh_Puff")
+material_override = SubResource("StandardMaterial3D_Puff")

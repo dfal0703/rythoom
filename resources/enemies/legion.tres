@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="EnemyResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://adapter/Resources/EnemyResource.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "legion"
+DisplayName = "재앙의 군단"
+MaxHealth = 120.0
+MoveSpeed = 3.4
+ContactDamage = 20.0
+DarkVariant = true

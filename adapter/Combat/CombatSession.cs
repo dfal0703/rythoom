@@ -24,6 +24,7 @@ public partial class CombatSession : Node3D
 	{
 		var gameManager = GetNode<GameManager>("/root/GameManager");
 		gameManager.TransitionTo(GameFlowState.Combat);
+		gameManager.ResetBattleObjective();
 
 		_conductor = GetNode<Conductor>("/root/Conductor");
 		_conductor.SetBpm(gameManager.ComputeEffectiveBpm(FallbackBpm));

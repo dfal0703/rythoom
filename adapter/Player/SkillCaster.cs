@@ -52,14 +52,15 @@ public sealed class SkillCaster
     private readonly BuffTracker _buffs = new();
 
     /// <summary>"지뢰탄" 콤보(shotgun_mine, 2026-08-14)로 충전된 한 발의 스프레드/
-    /// 펠릿 수 배율 — 일반탄 대비 스프레드 5배, 펠릿 수 3배(2026-08-14 재수정,
-    /// 사용자 지정 — 이전 3배/2배에서 상향). 펠릿 수는 FireShotgun이 넘겨준
-    /// pelletCount(기본 공격이면 weapon.PelletCount, 차지 공격이면 이미
+    /// 펠릿 수 배율 — 일반탄 대비 스프레드 5.5배(2026-08-18 재수정: "지뢰탄의
+    /// 탄퍼짐 조금만 늘려줘" — 이전 5배에서 소폭 상향), 펠릿 수 3배(2026-08-14
+    /// 재수정, 사용자 지정 — 이전 3배/2배에서 상향). 펠릿 수는 FireShotgun이
+    /// 넘겨준 pelletCount(기본 공격이면 weapon.PelletCount, 차지 공격이면 이미
     /// ChargePelletCountMultiplier가 곱해진 값) 위에 곱해지므로, 차지로 쏜
     /// 지뢰탄은 차지 보너스와 지뢰 보너스가 함께 반영된다(2026-08-14 사용자
     /// 요청: "충전된 지뢰탄도 차지에 의한 영향을 받아야 해").</summary>
     private const string ShotgunMineId = "shotgun_mine";
-    private const double ShotgunMineSpreadMultiplier = 5.0;
+    private const double ShotgunMineSpreadMultiplier = 5.5;
     private const double ShotgunMinePelletCountMultiplier = 3.0;
     /// <summary>지뢰 하나가 실제로 터질 때의 데미지 배율(2026-08-14 사용자 요청:
     /// "지뢰 산탄의 데미지 더 늘려줘") — 일반 펠릿과 같은 기본 공식(FireShotgun이

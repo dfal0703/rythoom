@@ -123,7 +123,9 @@ public partial class AmmoHud : Control
     [Export] public int SmokePuffCount = 6;
     [Export] public float SmokeCycleSeconds = 1.6f;
 
-    [Export] public float ReloadTextOffsetY = 40f;
+    // 2026-08-18 사용자 요청: "reloading 문구 조금만 위로 올려줘" — 40 → 48(위쪽으로
+    // 갈수록 화면 Y좌표가 작아지는 방향이라 값을 키움).
+    [Export] public float ReloadTextOffsetY = 48f;
     [Export] public float ReloadBarOffsetY = 58f;
     [Export] public float ReloadBarWidth = 90f;
     [Export] public float ReloadBarHeight = 6f;

@@ -24,14 +24,24 @@ namespace Rythoom.Adapter.UI;
 public partial class SheetMusicPanel : Control
 {
     /// <summary>2026-08-14 재수정: "왼쪽위 악보 크기 1.5배 늘려줘, 잘 안보인다" —
-    /// 아래 크기 관련 Export들을 전부 이전 값의 1.5배로 올렸다(48→72 등).</summary>
-    [Export] public float SlotSize = 72f;
-    [Export] public float SlotGap = 12f;
-    [Export] public float DiamondRadius = 24f;
-    [Export] public float NodeRadius = 6f;
-    [Export] public float HalfBeatNodeRadius = 4.5f;
-    [Export] public Color BorderColor = new(1f, 1f, 1f, 0.35f);
-    [Export] public Color EmptyBeatColor = new(1f, 1f, 1f, 0.4f);
+    /// 아래 크기 관련 Export들을 전부 이전 값의 1.5배로 올렸다(48→72 등).
+    /// 2026-08-18 재수정: "악보 위치를 조금 내리고 체력 UI를 그 위로 올려줘. 악보
+    /// 크기 조금만 줄이고" — 체력바가 그 자리에 새로 얹히면서 크기를 살짝
+    /// 줄였다(72→60 등, 1.5배 확대 대비 약 83%로 소폭 축소).</summary>
+    [Export] public float SlotSize = 60f;
+    [Export] public float SlotGap = 10f;
+    [Export] public float DiamondRadius = 20f;
+    [Export] public float NodeRadius = 5f;
+    [Export] public float HalfBeatNodeRadius = 3.75f;
+    /// <summary>2026-08-18 피드백 대응: "점과 선이 구분이 안 간다(선이 너무 굵어서),
+    /// 윤곽선도 잘 안 보인다" — 테두리·홀드 연결선은 LineWidth/HoldConnectorWidth로
+    /// 가늘게 하고 대신 색을 진하게(알파↑) 해서 옅어도 또렷하게, 반대로 눈금(점)은
+    /// EmptyBeatLineWidth로 테두리보다 굵게 그려서 선 위에 있어도 눈에 띄게 했다.</summary>
+    [Export] public float LineWidth = 1.25f;
+    [Export] public float HoldConnectorWidth = 3f;
+    [Export] public Color BorderColor = new(1f, 1f, 1f, 0.5f);
+    [Export] public Color EmptyBeatColor = new(1f, 1f, 1f, 0.75f);
+    [Export] public float EmptyBeatLineWidth = 2.25f;
     [Export] public Color ComboFlashColor = new(0.35f, 0.95f, 0.45f, 0.7f);
     [Export] public float ComboFlashDuration = 0.35f;
     /// <summary>콤보 시작점 표시용 진한 테두리 마름모(2026-08-14 사용자 요청: "콤보의
@@ -40,7 +50,7 @@ public partial class SheetMusicPanel : Control
     /// 아니야"). 그 악보의 첫 노트가 실제로 몇 번째 칸이든 무관 — 판정 자체가 항상
     /// 0번째 칸부터 도니까 시작점 표시도 항상 거기 고정.</summary>
     [Export] public Color StartMarkerColor = new(0.05f, 0.05f, 0.05f, 1f);
-    [Export] public float StartMarkerRadius = 9f;
+    [Export] public float StartMarkerRadius = 7.5f;
     [Export] public float StartMarkerBorderWidth = 3f;
 
     private GameManager _gameManager = null!;
@@ -109,7 +119,7 @@ public partial class SheetMusicPanel : Control
                 DrawRect(new Rect2(origin, new Vector2(SlotSize, SlotSize)), flash, true);
             }
 
-            DrawRect(new Rect2(origin, new Vector2(SlotSize, SlotSize)), BorderColor, false, 1.5f);
+            DrawRect(new Rect2(origin, new Vector2(SlotSize, SlotSize)), BorderColor, false, LineWidth);
             DrawSlotDiamond(origin + new Vector2(SlotSize, SlotSize) / 2f, _currentSheets[i]);
         }
     }
@@ -119,7 +129,7 @@ public partial class SheetMusicPanel : Control
         Vector2[] corners = DiamondGeometry.BuildCorners(center, DiamondRadius);
 
         for (int i = 0; i < corners.Length; i++)
-            DrawLine(corners[i], corners[(i + 1) % corners.Length], BorderColor, 1.5f);
+            DrawLine(corners[i], corners[(i + 1) % corners.Length], BorderColor, LineWidth);
 
         if (sheet is not null)
             DrawHoldConnectors(corners, sheet);
@@ -163,7 +173,7 @@ public partial class SheetMusicPanel : Control
             if (to.Kind is not (NoteKind.Hold or NoteKind.HoldEnd))
                 continue;
 
-            DrawLine(PositionForIndex(corners, i), PositionForIndex(corners, i + 1), ElementColor.For(from.ElementId), NodeRadius);
+            DrawLine(PositionForIndex(corners, i), PositionForIndex(corners, i + 1), ElementColor.For(from.ElementId), HoldConnectorWidth);
         }
     }
 
@@ -177,7 +187,7 @@ public partial class SheetMusicPanel : Control
     private void DrawTick(Vector2 position, BeatNote? beat, float radius)
     {
         if (beat is null)
-            DrawArc(position, radius, 0f, Mathf.Tau, 16, EmptyBeatColor, 1.5f);
+            DrawArc(position, radius, 0f, Mathf.Tau, 16, EmptyBeatColor, EmptyBeatLineWidth);
         else
             DrawCircle(position, radius, ElementColor.For(beat.ElementId));
     }

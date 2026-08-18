@@ -1,0 +1,45 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://adapter/Combat/ShardBurstEffect.cs" id="1"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_Spark"]
+radius = 0.045
+height = 0.09
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Spark"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1, 0.75, 0.2, 1)
+emission_enabled = true
+emission = Color(1, 0.6, 0.1, 1)
+emission_energy_multiplier = 3.0
+
+[node name="HitSparkEffect" type="Node3D"]
+script = ExtResource("1")
+Duration = 0.28
+FlySpeed = 1.4
+UpwardBias = 0.1
+
+[node name="Shard1" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_Spark")
+material_override = SubResource("StandardMaterial3D_Spark")
+
+[node name="Shard2" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_Spark")
+material_override = SubResource("StandardMaterial3D_Spark")
+
+[node name="Shard3" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_Spark")
+material_override = SubResource("StandardMaterial3D_Spark")
+
+[node name="Shard4" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_Spark")
+material_override = SubResource("StandardMaterial3D_Spark")
+
+[node name="Shard5" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_Spark")
+material_override = SubResource("StandardMaterial3D_Spark")
+
+[node name="Shard6" type="MeshInstance3D" parent="."]
+mesh = SubResource("SphereMesh_Spark")
+material_override = SubResource("StandardMaterial3D_Spark")

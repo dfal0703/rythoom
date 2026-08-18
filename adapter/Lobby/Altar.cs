@@ -1,15 +1,19 @@
 using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Combat;
+using Rythoom.Adapter.Interaction;
 using Rythoom.Adapter.Resources;
 
 namespace Rythoom.Adapter.Lobby;
 
 /// <summary>
-/// 무기 제단. 플레이어가 트리거 존 안에 있는 동안 좌/우클릭 아무거나 누르면 이 제단의
-/// 무기를 장착한다(GameManager.EquippedWeaponId 갱신). 실제 클릭 라우팅은 InputBuffer가
-/// SetActiveAltar로 이 인스턴스를 등록해두고 처리한다 — 이 스크립트 자체는 원시 입력을
-/// 직접 듣지 않는다.
+/// 무기 제단. 조준선을 이 제단에 대고 상호작용 키(F)를 누르면 이 제단의 무기를
+/// 장착한다(GameManager.EquippedWeaponId 갱신).
+///
+/// 2026-08-18 재수정("상호작용 키" 통일, 사용자 요청) — 예전엔 트리거 존에 들어가면
+/// 좌/우클릭 아무거나 눌러 장착했고(InputBuffer.SetActiveAltar가 클릭을 가로챔),
+/// 이제는 IInteractable을 구현해서 로비 무기 제단·포탈·보스 소환 제단이 전부 같은
+/// 방식(조준 + F)을 쓴다 — InputBuffer의 제단 라우팅은 더 이상 쓰지 않는다(제거됨).
 ///
 /// 예전 원소 제단은 왼손/오른손에 각각 배정하는 "양손" 개념이라 "빈 제단으로 해제"
 /// 기능이 있었지만, 무기는 항상 하나만 장착돼 있는 단일 장비 개념이라(2026-08-14
@@ -20,36 +24,21 @@ namespace Rythoom.Adapter.Lobby;
 /// 2D 빌보드 아이콘(Icon, Sprite3D)으로 표현한다 — 원소 제단과 같은 방식. 아트가
 /// 들어오면 PlaceholderSprite 대신 실제 아이콘 텍스처를 Icon에 넣으면 됨.
 /// </summary>
-public partial class Altar : Area3D, IAltar
+public partial class Altar : Area3D, IInteractable
 {
     [Export] public WeaponResource? Weapon;
     [Export] public NodePath IconPath = "Icon";
 
+    public string InteractionName => Weapon?.DisplayName ?? "빈 제단";
+    public bool CanInteract => Weapon is not null;
+
     public override void _Ready()
     {
-        BodyEntered += OnBodyEntered;
-        BodyExited += OnBodyExited;
+        AddToGroup("interactable");
         SetupIcon();
     }
 
-    private void OnBodyEntered(Node3D body)
-    {
-        if (!body.IsInGroup("player"))
-            return;
-        GetNode<InputBuffer>("/root/InputBuffer").SetActiveAltar(this);
-        GD.Print(Weapon is not null
-            ? $"[Altar] {Weapon.DisplayName} 제단 진입 — 클릭으로 장착"
-            : "[Altar] 무기가 배정되지 않은 제단입니다(에디터에서 Weapon을 설정하세요).");
-    }
-
-    private void OnBodyExited(Node3D body)
-    {
-        if (!body.IsInGroup("player"))
-            return;
-        GetNode<InputBuffer>("/root/InputBuffer").ClearActiveAltar(this);
-    }
-
-    public void Equip()
+    public void Interact()
     {
         if (Weapon is null)
             return;

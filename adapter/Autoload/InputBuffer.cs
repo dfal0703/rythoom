@@ -1,5 +1,4 @@
 using Godot;
-using Rythoom.Adapter.Lobby;
 
 namespace Rythoom.Adapter.Autoload;
 
@@ -12,17 +11,16 @@ namespace Rythoom.Adapter.Autoload;
 /// 좌클릭은 누르는 순간 즉시 끝나고(BasicAttackPressed), 우클릭은 누르고 있는
 /// 동안이 곧 차지라 누름/뗌이 따로 있다(ChargeAttackPressed/Released).
 ///
-/// 제단 앞에 있으면 클릭이 전투 대신 무기 장착으로 라우팅된다 — 이제 손 구분이 없어
-/// 좌/우 어느 쪽을 눌러도 그 제단의 무기를 장착한다.
+/// 2026-08-18 재수정("상호작용 키" 통일, 사용자 요청) — 예전엔 제단 앞에 있으면
+/// 클릭이 전투 대신 무기 장착으로 라우팅됐지만(SetActiveAltar/ClearActiveAltar),
+/// 무기 제단이 IInteractable(F키 상호작용)로 옮겨가면서 그 라우팅이 더 이상
+/// 필요 없어져 제거했다 — 이제 클릭은 항상 전투 시그널이다.
 ///
 /// R키는 재장전 요청(ReloadPressed, 2026-08-14 사용자 요청) — 지금은 산탄총만
-/// 반응하지만(SkillCaster.RequestReload) 여기서는 그냥 "R을 눌렀다"만 알린다. 클릭과
-/// 마찬가지로 제단 앞에서는 무시한다(전투 시그널이 아니므로).
+/// 반응한다(SkillCaster.RequestReload).
 /// </summary>
 public partial class InputBuffer : Node
 {
-    private IAltar? _activeAltar;
-
     [Signal]
     public delegate void BasicAttackPressedEventHandler(string weaponId);
 
@@ -34,16 +32,6 @@ public partial class InputBuffer : Node
 
     [Signal]
     public delegate void ReloadPressedEventHandler(string weaponId);
-
-    /// <summary>Altar.cs가 플레이어 진입/이탈 시 호출. 활성 제단이 있으면 클릭이
-    /// 전투 공격 대신 무기 장착으로 라우팅된다.</summary>
-    public void SetActiveAltar(IAltar altar) => _activeAltar = altar;
-
-    public void ClearActiveAltar(IAltar altar)
-    {
-        if (ReferenceEquals(_activeAltar, altar))
-            _activeAltar = null;
-    }
 
     public override void _UnhandledInput(InputEvent @event)
     {
@@ -60,13 +48,6 @@ public partial class InputBuffer : Node
         bool isRight = mb.ButtonIndex == MouseButton.Right;
         if (!isLeft && !isRight)
             return;
-
-        if (_activeAltar is not null)
-        {
-            if (mb.Pressed)
-                _activeAltar.Equip();
-            return; // 제단 앞에서는 뗄 때도, 어느 버튼이든 전투 시그널을 쏘지 않는다.
-        }
 
         var gameManager = GetNode<GameManager>("/root/GameManager");
         string? weaponId = gameManager.EquippedWeaponId;
@@ -90,8 +71,6 @@ public partial class InputBuffer : Node
         // (AmmoMagazine.StartReload 자체도 중복 호출에 안전하지만, 신호 스팸을 막는다).
         if (!key.Pressed || key.Echo || key.PhysicalKeycode != Key.R)
             return;
-        if (_activeAltar is not null)
-            return; // 제단 앞에서는 전투 시그널을 쏘지 않는다 — 클릭과 동일한 규칙.
 
         var gameManager = GetNode<GameManager>("/root/GameManager");
         if (gameManager.EquippedWeaponId is { } weaponId)

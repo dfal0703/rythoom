@@ -40,11 +40,18 @@ namespace Rythoom.Adapter.UI;
 public partial class RhythmRing : Control
 {
     [Export] public float Radius = 46f;
-    [Export] public float NodeRadius = 6f;
+    [Export] public float NodeRadius = 5f;
     [Export] public float MarkerRadius = 5f;
     [Export] public float TrailRadius = 4f;
     [Export] public float TickLength = 10f;
-    [Export] public Color RingColor = new(1f, 1f, 1f, 0.35f);
+    /// <summary>2026-08-18 피드백 대응: "점과 선이 구분이 안 간다(선이 너무 굵어서),
+    /// 윤곽선도 잘 안 보인다" — 꼭짓점은 예전엔 변과 똑같은 색·굵기의 빈 고리
+    /// (DrawArc)라 변 위에 겹치면 안 보였다. 지금은 변은 LineWidth로 얇게 하되
+    /// 알파를 올려 또렷하게, 꼭짓점은 NodeColor로 꽉 찬 원(DrawCircle)을 그려서
+    /// 선 위에서도 확실히 도드라지게 갈랐다.</summary>
+    [Export] public float LineWidth = 1.5f;
+    [Export] public Color RingColor = new(1f, 1f, 1f, 0.5f);
+    [Export] public Color NodeColor = new(1f, 1f, 1f, 0.85f);
     [Export] public Color MarkerColor = new(1f, 0.85f, 0.3f, 1f);
     [Export] public Color ComboSuccessColor = new(0.35f, 0.95f, 0.45f, 0.45f);
     [Export] public Color ComboFailColor = new(0.95f, 0.25f, 0.25f, 0.45f);
@@ -56,10 +63,44 @@ public partial class RhythmRing : Control
     [Export] public float StartMarkerRadius = 9f;
     [Export] public float StartMarkerBorderWidth = 2.5f;
 
+    /// <summary>2026-08-18 사용자 요청: "롱노트시 노트 잔상에 웅웅거리는 듯한
+    /// 차지하는 효과를 줘" → "롱노트 웅웅거리는 흔들림 더 강하게 해줘" →
+    /// "롱노트 웅웅거리는거 좀 부자연스러우니 다른 방식으로 바꾸자. 조금 빛나는
+    /// 형태로." → "롱노트 은은한 빛번짐 좀 번쩍이게 해줘"(Pow 3로 눌러 확 밝아졌다
+    /// 빠르게 죽는 번쩍임 파형 + Hz/밝기/폭 확대) → 재수정: "빛번짐 조금
+    /// 폭좁게 하고, 반짝임은 없애고, 예전의 파형 방식 처음 수치대로 넣자" —
+    /// Pow 3 번쩍임 파형은 폐기하고 맨 처음의 부드러운 단일 사인파 맥동으로
+    /// 되돌렸다(Hz/밝기 원래 수치 그대로). 폭만 원래보다 조금 더 좁게
+    /// 줄였다(위치는 여전히 흔들지 않는다).</summary>
+    [Export] public float GlowPulseHz = 1.6f;
+    [Export] public float GlowWidth = 6f;
+    [Export] public float GlowMinAlpha = 0.15f;
+    [Export] public float GlowMaxAlpha = 0.55f;
+
+    /// <summary>2026-08-18 사용자 요청: "정확도 판정에 가까운 클릭시 한번 잔상이
+    /// 번쩍이는 듯한 이펙트 넣어줘" → "단일 클릭도 잔상 번쩍임 생기게 해줘. great도
+    /// 생기게 해주되, perfect 에는 반짝이는 마름모 모양 초록 이펙트가 같이 뜨게."
+    /// → "반짝거리는 이펙트 더 크게 해줘" → 재수정: "반짝임 이펙트는 더
+    /// 확대시켜봐. perfect의 초록빛도." — 찍힌 순간부터 JudgmentFlashDuration
+    /// 동안 흰 고리가 확 퍼졌다 옅어지는 "핑"을 Perfect/Great 둘 다에게 주고,
+    /// Perfect에는 그 위에 반짝이는 초록 마름모를 하나 더 겹쳐 그려서 차별화한다
+    /// (단일 클릭이든 롱노트 시작 눈금이든 JudgmentMade를 그대로 타므로 둘 다
+    /// 적용됨). Tween 대신 각 점이 찍힌 시각(AddedAtMs)을 기억해뒀다가 _Draw에서
+    /// 그 시각으로부터 지난 시간만 계산하는 방식 — 트레일 점이 여러 개 동시에
+    /// 있을 수 있어서 점마다 독립된 타이머가 필요한데, Tween 인스턴스를 그만큼
+    /// 만드는 것보다 이쪽이 간단하다.</summary>
+    [Export] public float JudgmentFlashDuration = 0.3f;
+    [Export] public float JudgmentFlashMaxScale = 6.5f;
+    [Export] public Color JudgmentFlashColor = Colors.White;
+    [Export] public float PerfectDiamondMaxScale = 5.5f;
+    [Export] public Color PerfectDiamondColor = new(0.35f, 0.95f, 0.45f, 0.95f);
+    private const string PerfectGrade = "Perfect";
+    private const string GreatGrade = "Great";
+
     private Conductor _conductor = null!;
     private GameManager _gameManager = null!;
     private PlayerCombat _combat = null!;
-    private readonly List<(float LabelPosition, Color Color)> _trail = new();
+    private readonly List<(float LabelPosition, Color Color, string Grade, double AddedAtMs)> _trail = new();
 
     /// <summary>끝난(뗐거나 강제 종료된) 롱노트의 시작~끝 구간. 누르는 동안의 잔상은
     /// _Draw()에서 PlayerCombat.HeldWeaponId를 폴링해 매 프레임 다시 그리지만,
@@ -94,12 +135,18 @@ public partial class RhythmRing : Control
 
     private void OnJudgmentMade(string weaponId, string grade)
     {
-        _trail.Add((LabelPosition(), ElementColor.For(weaponId)));
+        _trail.Add((LabelPosition(), ElementColor.For(weaponId), grade, Time.GetTicksMsec()));
     }
 
+    /// <summary>2026-08-18 사용자 요청: "롱노트 뗄때도 판정 들어가잖아? 반짝임
+    /// 넣어줘" — 롱노트를 뗀 순간도(startLabel이 아니라 endLabel, 즉 뗀 지점)
+    /// 등급 판정이 나므로, 단일 클릭과 똑같이 _trail에 넣어서 DrawJudgmentFlash가
+    /// 그 지점에 Perfect/Great 핑(+Perfect면 초록 마름모)을 띄우게 한다.</summary>
     private void OnHoldNoteEnded(string weaponId, double startLabel, double endLabel, string grade)
     {
-        _holdTrails.Add(((float)startLabel, (float)endLabel, ElementColor.For(weaponId)));
+        Color color = ElementColor.For(weaponId);
+        _holdTrails.Add(((float)startLabel, (float)endLabel, color));
+        _trail.Add(((float)endLabel, color, grade, Time.GetTicksMsec()));
     }
 
     private void OnComboMatched(string skillId) => Flash(ComboSuccessColor);
@@ -144,9 +191,9 @@ public partial class RhythmRing : Control
         }
 
         for (int i = 0; i < corners.Length; i++)
-            DrawLine(corners[i], corners[(i + 1) % corners.Length], RingColor, 2f);
+            DrawLine(corners[i], corners[(i + 1) % corners.Length], RingColor, LineWidth);
         foreach (var corner in corners)
-            DrawArc(corner, NodeRadius, 0f, Mathf.Tau, 24, RingColor, 2f);
+            DrawCircle(corner, NodeRadius, NodeColor);
 
         // 각 변 중점의 엇박(.5) 눈금 — 변에 수직인 일직선.
         for (int i = 0; i < corners.Length; i++)
@@ -155,22 +202,29 @@ public partial class RhythmRing : Control
             Vector2 b = corners[(i + 1) % corners.Length];
             Vector2 mid = DiamondGeometry.EdgeMidpoint(corners, i);
             Vector2 normal = (b - a).Normalized().Orthogonal();
-            DrawLine(mid - normal * TickLength / 2f, mid + normal * TickLength / 2f, RingColor, 2f);
+            DrawLine(mid - normal * TickLength / 2f, mid + normal * TickLength / 2f, RingColor, LineWidth);
         }
 
         if (HasAnyCombo())
             DrawStartMarker(corners[0]);
 
-        foreach (var (labelPosition, color) in _trail)
-            DrawCircle(PositionOnPerimeter(corners, labelPosition), TrailRadius, color);
+        double nowMs = Time.GetTicksMsec();
+        foreach (var (labelPosition, color, grade, addedAtMs) in _trail)
+        {
+            Vector2 pos = PositionOnPerimeter(corners, labelPosition);
+            DrawCircle(pos, TrailRadius, color);
+            DrawJudgmentFlash(pos, grade, (nowMs - addedAtMs) / 1000.0);
+        }
 
         // 이미 끝난(뗀) 롱노트 — 시작~끝 구간을 얼려서 마디가 끝날 때까지 계속 표시.
         foreach (var (from, to, color) in _holdTrails)
             DrawHoldTrail(corners, from, to, color);
 
         // 지금 차지 중인 우클릭 — 매 프레임 지금 위치까지 다시 그려서 살아있게.
+        // glow: true — "차지 중"에만 은은하게 빛나는 맥동을 준다(뗀 뒤 얼려진
+        // _holdTrails는 더 이상 차지 중이 아니므로 빛나지 않는다).
         if (_combat.HeldWeaponId is { } heldWeaponId)
-            DrawHoldTrail(corners, (float)_combat.HeldStartLabel, (float)LabelPosition(), ElementColor.For(heldWeaponId));
+            DrawHoldTrail(corners, (float)_combat.HeldStartLabel, (float)LabelPosition(), ElementColor.For(heldWeaponId), glow: true);
 
         Vector2 markerPos = PositionOnPerimeter(corners, (float)LabelPosition());
         DrawCircle(markerPos, MarkerRadius, MarkerColor);
@@ -179,20 +233,62 @@ public partial class RhythmRing : Control
     /// <summary>롱노트를 누르고 있는 동안 링 둘레를 따라 시작 지점부터 지금 마커
     /// 위치까지 두꺼운 선으로 이어 그린다 — 누르고 있는 시간만큼 잔상이 길게
     /// 남아서, 얼마나 오래 붙잡고 있었는지(그리고 놓지 않고 있다는 것 자체)를
-    /// 한눈에 보여준다. _trail의 점 잔상과 달리 매 프레임 지금 위치까지 다시 그림.</summary>
-    private void DrawHoldTrail(Vector2[] corners, float fromLabel, float toLabel, Color color)
+    /// 한눈에 보여준다. _trail의 점 잔상과 달리 매 프레임 지금 위치까지 다시 그림.
+    /// glow=true면(지금 차지 중인 것만) 선 위에 더 굵고 옅은 색을 겹쳐 그려 빛
+    /// 번짐을 흉내내고, 그 알파를 부드러운 사인파로 맥동시켜 "은은하게 빛나며
+    /// 차지하는" 느낌을 낸다 — 위치는 흔들지 않는다.</summary>
+    private void DrawHoldTrail(Vector2[] corners, float fromLabel, float toLabel, Color color, bool glow = false)
     {
         float from = Mathf.PosMod(fromLabel, corners.Length);
         float to = toLabel < from ? toLabel + corners.Length : toLabel; // 마디 경계를 넘나드는 홀드도 앞 방향으로
 
         const int steps = 24;
+        float width = TrailRadius * 1.5f;
+        Color glowColor = default;
+        if (glow)
+        {
+            double now = Time.GetTicksMsec() / 1000.0;
+            float pulse = 0.5f + 0.5f * Mathf.Sin((float)now * GlowPulseHz * Mathf.Tau);
+            glowColor = color with { A = Mathf.Lerp(GlowMinAlpha, GlowMaxAlpha, pulse) };
+        }
+
         Vector2 prev = PositionOnPerimeter(corners, from);
         for (int i = 1; i <= steps; i++)
         {
             Vector2 point = PositionOnPerimeter(corners, from + (to - from) * i / steps);
-            DrawLine(prev, point, color, TrailRadius * 2f);
+            if (glow)
+                DrawLine(prev, point, glowColor, width + GlowWidth);
+            DrawLine(prev, point, color, width);
             prev = point;
         }
+    }
+
+    /// <summary>Perfect/Great 판정 잔상 점 위에 한 번(JudgmentFlashDuration 동안)
+    /// 퍼지는 흰 고리 — elapsedSeconds가 그 문턱을 넘으면(이미 오래된 점) 아무것도
+    /// 안 그린다. Perfect는 그 위에 반짝이는 초록 마름모를 추가로 겹쳐서 Great와
+    /// 구분되게 한다.</summary>
+    private void DrawJudgmentFlash(Vector2 position, string grade, double elapsedSeconds)
+    {
+        bool isPerfect = grade == PerfectGrade;
+        if (!isPerfect && grade != GreatGrade)
+            return;
+        if (elapsedSeconds < 0.0 || elapsedSeconds >= JudgmentFlashDuration)
+            return;
+
+        float t = (float)(elapsedSeconds / JudgmentFlashDuration);
+        float ringRadius = Mathf.Lerp(TrailRadius, TrailRadius * JudgmentFlashMaxScale, t);
+        Color ringColor = JudgmentFlashColor with { A = JudgmentFlashColor.A * (1f - t) };
+        DrawArc(position, ringRadius, 0f, Mathf.Tau, 24, ringColor, 3f);
+
+        if (!isPerfect)
+            return;
+
+        float diamondRadius = Mathf.Lerp(TrailRadius * 0.8f, TrailRadius * PerfectDiamondMaxScale, t);
+        Vector2[] diamond = DiamondGeometry.BuildCorners(position, diamondRadius);
+        Color diamondColor = PerfectDiamondColor with { A = PerfectDiamondColor.A * (1f - t) };
+        Vector2[] outline = { diamond[0], diamond[1], diamond[2], diamond[3], diamond[0] };
+        DrawColoredPolygon(diamond, diamondColor with { A = diamondColor.A * 0.35f });
+        DrawPolyline(outline, diamondColor, 4f);
     }
 
     private float LabelPosition() => (float)_conductor.GetMeasureLabel();

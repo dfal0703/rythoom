@@ -8,3 +8,5 @@ Id = "basic"
 DisplayName = "기본 적"
 MaxHealth = 30.0
 MoveSpeed = 2.0
+ContactDamage = 5.0
+DarkVariant = false

@@ -26,6 +26,7 @@ Conductor="*res://adapter/Autoload/Conductor.cs"
 InputBuffer="*res://adapter/Autoload/InputBuffer.cs"
 SettingsManager="*res://adapter/Autoload/SettingsManager.cs"
 PauseMenu="*res://scenes/pause_menu.tscn"
+NoticeCenter="*res://scenes/notice_center.tscn"
 
 [display]
 

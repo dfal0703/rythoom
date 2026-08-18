@@ -81,6 +81,30 @@ public partial class ProceduralArena : Node3D
     /// <summary>-1이면 매 판 다른 랜덤 시드를 사용. 재현 가능한 테스트가 필요하면 고정값 지정.</summary>
     [Export] public int Seed = -1;
     [Export] public NodePath EnemySpawnerPath = "EnemySpawner";
+    /// <summary>"재앙의 군단" 전용 스포너 경로(2026-08-18 사용자 요청) — 기존
+    /// EnemySpawner와 별개 노드로 두고, StartActive=false로 시작해 GameManager의
+    /// 3분 타이머가 끝나야 스폰을 시작한다(battlemap1.tscn 참고).</summary>
+    [Export] public NodePath LegionEnemySpawnerPath = "LegionEnemySpawner";
+
+    /// <summary>맵에서 가장 높은 지형에 소환되는 검은색 제단(2026-08-18 사용자 요청:
+    /// "맵에서 가장 높은 지형에 검은색 제단이 소환되게 해줘") — "일반 몬스터 처치"
+    /// 목표 달성 뒤 보스 소환 상호작용 지점이 된다(BlackAltar 참고).</summary>
+    [Export] public PackedScene? BlackAltarScene;
+    /// <summary>가장 높은 지형을 찾을 때 훑는 격자 해상도(한 변당 샘플 수) — 클수록
+    /// 정확하지만 느려진다. TerrainHeightField.SampleHeight 자체가 가벼워서(청크
+    /// 몇 개 조회) 이 정도 해상도는 씬 로드 한 번에 별 부담이 없다.</summary>
+    [Export] public int BlackAltarSearchResolution = 60;
+    /// <summary>2026-08-18 사용자 요청: "앞으로 오브젝트를 배치해달라고 말할 때에는
+    /// 나무처럼, 모서리나 절벽에 스폰되지 않고 평지에만 스폰되도록 해줘" — 첫
+    /// 버전은 격자에서 가장 높은 점을 그냥 골라서 절벽 사면이나 아레나 모서리
+    /// (경계벽 바로 옆)에 나기도 했다. 나무(BuildObstacles/ProceduralMapGenerator.
+    /// Generate)와 같은 기준(ObstacleMaxSlope, IsNearCliffEdge)을 재사용해서 후보를
+    /// 걸러낸 다음, 그중에서 가장 높은 곳을 고른다.</summary>
+    [Export] public double BlackAltarMaxSlope = 0.15;
+    [Export] public float BlackAltarCliffMargin = 3f;
+    /// <summary>아레나 경계(경계벽)에서 이 거리 안쪽인 후보는 제외 — 모서리에 붙어
+    /// 나는 것도 "모서리 스폰"으로 취급.</summary>
+    [Export] public float BlackAltarBoundaryMargin = 8f;
 
     /// <summary>평지 색(잔디). 걸어서 지나다닐 수 있는 경사는 BuildTerrain이 정점 색으로
     /// DirtColor를 덮어써서 갈색으로 표시한다 — 별도 셰이더/텍스처 없이 정점 색만 쓰는
@@ -134,13 +158,22 @@ public partial class ProceduralArena : Node3D
         BuildTerrain();
         BuildBoundaryWalls();
         BuildObstacles(obstacles);
+        SpawnBlackAltar();
 
         PathGrid = ArenaPathGrid.Build(ArenaHalfSize, obstacles);
 
-        if (HasNode(EnemySpawnerPath) && GetNode(EnemySpawnerPath) is EnemySpawner spawner)
+        InitializeSpawner(EnemySpawnerPath);
+        InitializeSpawner(LegionEnemySpawnerPath);
+    }
+
+    /// <summary>2026-08-18 "재앙의 군단" 추가로 스포너가 두 개(기존/재앙의 군단)가
+    /// 됐다 — 둘 다 같은 PathGrid/HeightField가 필요해서 공용 헬퍼로 뺐다.</summary>
+    private void InitializeSpawner(NodePath path)
+    {
+        if (HasNode(path) && GetNode(path) is EnemySpawner spawner)
             spawner.Initialize(PathGrid, HeightField);
         else
-            GD.PushWarning("[ProceduralArena] EnemySpawner를 못 찾음 — 경로/지형 정보를 못 넘겼습니다.");
+            GD.PushWarning($"[ProceduralArena] EnemySpawner를 못 찾음({path}) — 경로/지형 정보를 못 넘겼습니다.");
     }
 
     private void BuildTerrain()
@@ -267,6 +300,77 @@ public partial class ProceduralArena : Node3D
 
     private static Vector3 CellVertex(int xi, int zi, float min, float step, float[,] heights) =>
         new(min + xi * step, heights[xi, zi], min + zi * step);
+
+    /// <summary>격자로 HeightField.SampleHeight를 훑어 "평지"(나무와 같은 기준 —
+    /// BlackAltarMaxSlope 이하 경사, 절벽 경계에서 BlackAltarCliffMargin 이상 떨어짐,
+    /// 아레나 경계에서 BlackAltarBoundaryMargin 이상 안쪽) 중 가장 높은 지점을 찾고,
+    /// 거기에 BlackAltarScene(기본 res://scenes/black_altar.tscn)을 소환한다.
+    /// TerrainHeightField에 "가장 높은 점" 조회가 따로 없어서 여기서 직접 스캔한다.</summary>
+    private void SpawnBlackAltar()
+    {
+        var scene = BlackAltarScene ?? GD.Load<PackedScene>("res://scenes/black_altar.tscn");
+        var (x, z, y) = FindHighestFlatPoint();
+
+        var altar = scene.Instantiate<Node3D>();
+        AddChild(altar);
+        altar.GlobalPosition = new Vector3((float)x, (float)y, (float)z);
+        GD.Print($"[ProceduralArena] 검은색 제단 소환 위치: ({x:F1}, {y:F1}, {z:F1})");
+    }
+
+    /// <summary>평지 조건(경사/절벽/경계 마진)을 만족하는 후보 중 가장 높은 지점을
+    /// 찾는다 — 조건을 만족하는 후보가 하나도 없으면(극단적인 지형 파라미터 등) 그
+    /// 조건 없이 그냥 가장 높은 점으로 대체한다(아예 안 만드는 것보다는 낫다).</summary>
+    private (double X, double Z, double Y) FindHighestFlatPoint()
+    {
+        var flat = FindHighestPoint(requireFlat: true);
+        if (flat is { } found)
+            return found;
+
+        GD.PushWarning("[ProceduralArena] 평지 조건을 만족하는 제단 자리를 못 찾음 — 조건 없이 최고점으로 대체합니다.");
+        return FindHighestPoint(requireFlat: false)!.Value;
+    }
+
+    private (double X, double Z, double Y)? FindHighestPoint(bool requireFlat)
+    {
+        int resolution = Mathf.Max(1, BlackAltarSearchResolution);
+        double step = ArenaHalfSize * 2.0 / resolution;
+        double innerBound = ArenaHalfSize - BlackAltarBoundaryMargin;
+        double bestHeight = double.NegativeInfinity;
+        double bestX = 0.0, bestZ = 0.0;
+        bool found = false;
+
+        for (int zi = 0; zi <= resolution; zi++)
+        {
+            for (int xi = 0; xi <= resolution; xi++)
+            {
+                double worldX = -ArenaHalfSize + xi * step;
+                double worldZ = -ArenaHalfSize + zi * step;
+
+                if (requireFlat)
+                {
+                    if (System.Math.Abs(worldX) > innerBound || System.Math.Abs(worldZ) > innerBound)
+                        continue;
+                    if (HeightField.SlopeAt(worldX, worldZ) > BlackAltarMaxSlope)
+                        continue;
+                    if (HeightField.IsNearCliffEdge(worldX, worldZ, BlackAltarCliffMargin))
+                        continue;
+                }
+
+                double h = HeightField.SampleHeight(worldX, worldZ);
+                if (h <= bestHeight)
+                    continue;
+                bestHeight = h;
+                bestX = worldX;
+                bestZ = worldZ;
+                found = true;
+            }
+        }
+
+        if (!found)
+            return null;
+
+        return (bestX, bestZ, bestHeight);
+    }
 
     private Color TriangleColor(double slope)
     {

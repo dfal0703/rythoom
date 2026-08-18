@@ -1,4 +1,5 @@
 using Godot;
+using Rythoom.Adapter.Autoload;
 using Rythoom.Core.Combat;
 using Rythoom.Core.MapGen;
 
@@ -44,13 +45,69 @@ namespace Rythoom.Adapter.Combat;
 /// PhysicsBody3D를 감지)에 걸리려면 StaticBody가 아니라 실제로 움직이는 바디여야 하고,
 /// 장애물과도 자연스럽게 충돌해야 하기 때문.
 /// </summary>
-public partial class Enemy : CharacterBody3D, IDamageable
+public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 {
     private static readonly Texture2D GoblinTexture = GD.Load<Texture2D>("res://resources/sprite/enemy/goblin_sprite.png");
+    /// <summary>"재앙의 군단" 전용 흑백 스프라이트(2026-08-18 사용자 요청: "스프라이트는
+    /// 기존 몬스터의 흑백으로만 된 버전이야. (너가 직접 바꿔줘)") — 새 에셋 없이
+    /// GoblinTexture를 런타임에 한 번 흑백으로 변환해서 재사용한다(정적 필드라 텍스처당
+    /// 딱 한 번만 계산됨).</summary>
+    private static readonly Texture2D LegionGoblinTexture = BuildGrayscaleTexture(GoblinTexture);
+
+    /// <summary>Texture2D의 픽셀을 휘도(표준 Rec.601 가중치) 기준으로 흑백 변환한
+    /// 새 텍스처를 만든다 — 알파는 그대로 유지해서 실루엣 모양은 안 바뀐다.</summary>
+    private static Texture2D BuildGrayscaleTexture(Texture2D source)
+    {
+        Image image = source.GetImage();
+        image.Convert(Image.Format.Rgba8);
+
+        for (int y = 0; y < image.GetHeight(); y++)
+        {
+            for (int x = 0; x < image.GetWidth(); x++)
+            {
+                Color c = image.GetPixel(x, y);
+                float luma = c.R * 0.299f + c.G * 0.587f + c.B * 0.114f;
+                image.SetPixel(x, y, new Color(luma, luma, luma, c.A));
+            }
+        }
+
+        return ImageTexture.CreateFromImage(image);
+    }
 
     [Export] public NodePath IconPath = "Icon";
     [Export] public float SquashDuration = 0.06f;
     [Export] public float RecoverDuration = 0.24f;
+
+    /// <summary>사망 연출(2026-08-18 사용자 요청: "몬스터 사망시 빨개지면서 뒤로
+    /// 넘어가는 듯한 모션 후에 사라지게 해줘.(빠르게)") — 빌보드 스프라이트는
+    /// 카메라를 향하도록 방향이 매 프레임 강제로 재계산되지만, 화면과 수직인 축
+    /// (로컬 Z, 롤)으로의 회전은 billboard 셰이더가 건드리지 않고 그대로 반영된다
+    /// — 이 특성을 이용해 몸체 전체를 로컬 Z축으로 넘어뜨린다. 어느 각도에서
+    /// 봤든 항상 정확히 "카메라 반대쪽(뒤)"으로 쓰러지는 진짜 3D 낙하는 아니지만
+    /// (빌보드라 원천적으로 불가능), 빨간 틴트 + 빠른 회전 + 가라앉음을 함께 주면
+    /// "쓰러져 죽는다"는 인상은 충분히 준다.</summary>
+    // 2026-08-18 재수정: "죽는 모션 너무 안보이니 좀만 느리게 해줘"(Tint 0.12→0.16,
+    // Fall 0.22→0.38) → "사망 모션 진짜 조금만 더 길게"(Tint 0.16→0.2, Fall 0.38→0.5).
+    [Export] public Color DeathTintColor = new(0.85f, 0.15f, 0.15f, 1f);
+    [Export] public float DeathTintDuration = 0.2f;
+    [Export] public float DeathFallDegrees = 85f;
+    [Export] public float DeathFallDuration = 0.5f;
+    [Export] public float DeathSinkDistance = 0.3f;
+
+    /// <summary>"재앙의 군단" 전용 검은색 오오라(2026-08-18 사용자 요청: "재앙의
+    /// 군단은 검은색 오오라가 발산되게 해줘") — DarkVariant일 때만 보이고, 나머지
+    /// 몬스터는 이 노드가 항상 숨겨진 채로 남아 있다. 별도 파티클/텍스처 없이
+    /// enemy.tscn의 반투명 검은 구체 하나를 스케일/알파로 숨쉬듯 부풀렸다 줄이는
+    /// 방식(BlackAltar.OnBossAltarReady의 사인파 펄스와 같은 기법)으로 "발산되는"
+    /// 느낌을 낸다.</summary>
+    [Export] public NodePath AuraPath = "Aura";
+    [Export] public float AuraPulseHz = 0.6f;
+    [Export] public float AuraBaseScale = 1.0f;
+    [Export] public float AuraScaleAmplitude = 0.18f;
+    [Export] public float AuraBaseAlpha = 0.35f;
+    [Export] public float AuraAlphaAmplitude = 0.2f;
+
+    private MeshInstance3D? _aura;
 
     /// <summary>목표(플레이어)와 이 거리보다 가까워지면 멈춘다 — 0으로 두면 정확히 그
     /// 지점을 못 맞혀서 제자리에서 미세하게 떨림이 생길 수 있어 어느 정도 여유를 둔다.</summary>
@@ -144,12 +201,16 @@ public partial class Enemy : CharacterBody3D, IDamageable
     private float _pullSpeed;
 
     private HitSquashEffect _hitSquash = null!;
-    private EnemyDefinition _definition = new("enemy", "Enemy", 30.0, 2.0);
+    private EnemyDefinition _definition = new("enemy", "Enemy", 30.0, 2.0, 5.0, false);
     private double _health;
     private bool _dead;
 
     private TerrainHeightField? _heightField;
     private Node3D? _target;
+
+    /// <summary>PlayerHurtZone이 IContactDamageSource로 읽는 값 — 몬스터 종류마다
+    /// 다르다(2026-08-18, "재앙의 군단"은 4배).</summary>
+    public double ContactDamage => _definition.ContactDamage;
 
     public void Configure(EnemyDefinition definition, TerrainHeightField heightField, Node3D target)
     {
@@ -168,6 +229,7 @@ public partial class Enemy : CharacterBody3D, IDamageable
         // Area3D 피격 판정(damageable 그룹, 레이어 기반)에는 전혀 영향을 주지 않는다.
         AddToGroup("monster");
         SetupIcon();
+        SetupAura();
         _hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
         FloorMaxAngle = Mathf.DegToRad(FloorMaxAngleDegrees);
         // 레이어 1(장애물/경계벽) + 레이어 2(지형) — 실제 지형 메쉬와 물리적으로 충돌하며
@@ -175,11 +237,39 @@ public partial class Enemy : CharacterBody3D, IDamageable
         CollisionMask = 3;
     }
 
+    /// <summary>DarkVariant가 아닌 몬스터는 SetupAura가 _aura를 null로 남겨두므로
+    /// 매 프레임 즉시 반환 — 오오라 연산 비용이 전혀 들지 않는다.</summary>
+    public override void _Process(double delta)
+    {
+        if (_aura is null)
+            return;
+
+        double now = Time.GetTicksMsec() / 1000.0;
+        float pulse = (float)(Mathf.Sin(now * Mathf.Tau * AuraPulseHz) * 0.5 + 0.5);
+
+        _aura.Scale = Vector3.One * (AuraBaseScale + pulse * AuraScaleAmplitude);
+
+        if (_aura.MaterialOverride is StandardMaterial3D material)
+        {
+            Color c = material.AlbedoColor;
+            // 커질 때(pulse↑) 옅어지고, 작아질 때 진해져서 "뭉쳤다 퍼진다"는 느낌을 낸다.
+            material.AlbedoColor = c with { A = AuraBaseAlpha + (1f - pulse) * AuraAlphaAmplitude };
+        }
+    }
+
     private void SetupIcon()
     {
         if (!HasNode(IconPath) || GetNode(IconPath) is not Sprite3D icon)
             return;
-        SpriteBillboard.ApplyTo(icon, GoblinTexture);
+        SpriteBillboard.ApplyTo(icon, _definition.DarkVariant ? LegionGoblinTexture : GoblinTexture);
+    }
+
+    private void SetupAura()
+    {
+        if (!_definition.DarkVariant || !HasNode(AuraPath) || GetNode(AuraPath) is not MeshInstance3D aura)
+            return;
+        _aura = aura;
+        _aura.Visible = true;
     }
 
     /// <summary>"충격탄" 충격파 반경 안의 몬스터를 towardPosition(충격파 중심 —
@@ -355,10 +445,53 @@ public partial class Enemy : CharacterBody3D, IDamageable
         _hitSquash.Play();
     }
 
+    private const string LegionId = "legion";
+
     private void Die()
     {
+        if (_dead)
+            return;
         _dead = true;
         GD.Print($"[Enemy] {_definition.DisplayName} 처치됨");
+
+        var gameManager = GetNode<GameManager>("/root/GameManager");
+        // 사망 화면 "처치한 유닛" 표시용 — 종류 무관, 상한 없이 전부 센다.
+        gameManager.RegisterKill();
+
+        // "일반 몬스터 처치" 목표는 이름 그대로 일반 몬스터 전용 — "재앙의 군단"은
+        // 별도 타이머로 등장하는 이질적인 몬스터라(2026-08-18 사용자 요청) 이 카운터에
+        // 안 들어간다.
+        if (_definition.Id != LegionId)
+            gameManager.RegisterNormalMonsterKill();
+
+        PlayDeathAnimation();
+    }
+
+    /// <summary>빨갛게 물들면서 옆으로 픽 쓰러지고 가라앉는 짧은 연출 뒤에 먼지
+    /// 이펙트를 띄우고 사라진다(2026-08-18 사용자 요청, 클래스 doc 참고).</summary>
+    private void PlayDeathAnimation()
+    {
+        var tween = CreateTween();
+        tween.SetParallel(true);
+
+        if (HasNode(IconPath) && GetNode(IconPath) is Sprite3D icon)
+        {
+            tween.TweenProperty(icon, "modulate", DeathTintColor, DeathTintDuration)
+                .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+        }
+
+        tween.TweenProperty(this, "rotation:z", Mathf.DegToRad(DeathFallDegrees), DeathFallDuration)
+            .SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);
+        tween.TweenProperty(this, "position:y", Position.Y - DeathSinkDistance, DeathFallDuration)
+            .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);
+
+        tween.Chain().TweenCallback(Callable.From(FinishDeath));
+    }
+
+    private void FinishDeath()
+    {
+        // 2026-08-18 사용자 요청: "몬스터 사망시의 이펙트도 하나 추가해주고".
+        EnemyDeathEffectSpawner.Spawn(this, GlobalPosition);
         QueueFree();
     }
 }

@@ -1,4 +1,5 @@
 using Godot;
+using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Resources;
 using Rythoom.Core.MapGen;
 
@@ -29,13 +30,22 @@ public partial class EnemySpawner : Node3D
     /// 콜라이더 교체로 0.9 → 0.5).</summary>
     [Export] public float SpawnGroundOffset = 0.5f;
 
+    /// <summary>false면 GameManager.LegionTimerElapsed가 발신될 때까지 스폰을 쉰다
+    /// (2026-08-18 사용자 요청: "재앙의 군단 소환까지 - 03:00에서 타이머가 줄어드는거지.
+    /// 타이머가 끝나면, 기존 몬스터에 더해서, 재앙의 군단 몬스터가 스폰돼") — 기존
+    /// 스폰(EnemySpawner)은 true 그대로 두고, "재앙의 군단" 전용 스폰 노드만 이걸
+    /// false로 둬서 3분 뒤에 합류하도록 한다(battlemap1.tscn "LegionEnemySpawner").</summary>
+    [Export] public bool StartActive = true;
+
     private const int MaxSpawnPositionAttempts = 8;
 
     private PackedScene _enemyScene = null!;
     private Node3D _player = null!;
     private ArenaPathGrid? _pathGrid;
     private TerrainHeightField? _heightField;
+    private GameManager _gameManager = null!;
     private double _timer;
+    private bool _active;
 
     /// <summary>ProceduralArena가 장애물/지형 배치를 마친 뒤 호출 — 이게 불릴 때까지 스폰은 대기한다.</summary>
     public void Initialize(ArenaPathGrid pathGrid, TerrainHeightField heightField)
@@ -50,11 +60,29 @@ public partial class EnemySpawner : Node3D
         _player = GetTree().GetFirstNodeInGroup("player") as Node3D
             ?? throw new System.InvalidOperationException("[EnemySpawner] \"player\" 그룹 노드를 찾을 수 없음");
         _timer = SpawnIntervalSeconds;
+        _active = StartActive;
+
+        _gameManager = GetNode<GameManager>("/root/GameManager");
+        _gameManager.LegionTimerElapsed += OnLegionTimerElapsed;
+    }
+
+    public override void _ExitTree()
+    {
+        _gameManager.LegionTimerElapsed -= OnLegionTimerElapsed;
+    }
+
+    private void OnLegionTimerElapsed()
+    {
+        if (_active)
+            return; // 이미 처음부터 활성 상태였던 스포너(기존 몬스터)는 이 전환과 무관.
+
+        _active = true;
+        GD.Print("[EnemySpawner] 재앙의 군단 활성화!");
     }
 
     public override void _Process(double delta)
     {
-        if (_pathGrid is null || _heightField is null)
+        if (!_active || _pathGrid is null || _heightField is null)
             return;
 
         _timer -= delta;

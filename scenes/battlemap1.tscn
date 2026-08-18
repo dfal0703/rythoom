@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/enemy.tscn" id="5"]
 [ext_resource type="Resource" path="res://resources/enemies/basic.tres" id="6"]
 [ext_resource type="Script" path="res://adapter/Combat/ProceduralArena.cs" id="7"]
+[ext_resource type="Resource" path="res://resources/enemies/legion.tres" id="8"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.38, 0.62, 0.88, 1)
@@ -42,6 +43,13 @@ script = ExtResource("7")
 script = ExtResource("4")
 EnemyScene = ExtResource("5")
 EnemyDefinition = ExtResource("6")
+
+[node name="LegionEnemySpawner" type="Node3D" parent="ProceduralArena"]
+script = ExtResource("4")
+EnemyScene = ExtResource("5")
+EnemyDefinition = ExtResource("8")
+SpawnIntervalSeconds = 1.2
+StartActive = false
 
 [node name="Player" parent="." unique_id=1887847025 instance=ExtResource("2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5493457, 0)

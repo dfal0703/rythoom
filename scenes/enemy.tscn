@@ -1,15 +1,30 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://adapter/Combat/Enemy.cs" id="1"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
 size = Vector3(0.8, 1.0, 0.8)
 
+[sub_resource type="SphereMesh" id="SphereMesh_Aura"]
+radius = 0.65
+height = 1.3
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Aura"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.02, 0.02, 0.03, 0.35)
+cull_mode = 2
+
 [node name="Enemy" type="CharacterBody3D"]
 script = ExtResource("1")
 
 [node name="Icon" type="Sprite3D" parent="."]
 pixel_size = 0.04
+
+[node name="Aura" type="MeshInstance3D" parent="."]
+visible = false
+mesh = SubResource("SphereMesh_Aura")
+material_override = SubResource("StandardMaterial3D_Aura")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("BoxShape3D_1")
