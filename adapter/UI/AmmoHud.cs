@@ -1,5 +1,6 @@
 using Godot;
 using Rythoom.Adapter.Autoload;
+using Rythoom.Adapter.Combat;
 using Rythoom.Adapter.Player;
 
 namespace Rythoom.Adapter.UI;
@@ -247,7 +248,7 @@ public partial class AmmoHud : Control
             // 가닥 전체 높이도 살짝 숨쉬듯 흔들어서(기둥이 순간마다 조금씩 더
             // 솟았다 가라앉았다 함) 정적인 실루엣이 아니라 살아있는 불꽃처럼
             // 보이게 한다 — sway와 다른 배속을 써서 서로 안 겹친다.
-            float breathe = 1f + Flicker(now * BoostFlameWaveSpeed * 0.55 + phaseSeed * 1.7) * 0.1f;
+            float breathe = 1f + FlickerNoise.Value(now * BoostFlameWaveSpeed * 0.55 + phaseSeed * 1.7) * 0.1f;
             DrawFlameLick(basePos + new Vector2(offsetX, 0f),
                 height * (1f - lick * 0.1f) * breathe, width * (1f - lick * 0.12f),
                 now, phaseSeed, alphaIntensity, BoostFlameColorBase, BoostFlameColorTip);
@@ -302,7 +303,7 @@ public partial class AmmoHud : Control
             float spawnX = side * (edgeHalfWidth + BoostEmberEdgeMargin);
             Vector2 spawn = basePos + new Vector2(spawnX, -spawnHi * flameHeight);
 
-            float xJitter = Flicker(now * 1.6 + phaseSeed + phase * 3f) * BoostEmberSwayAmount;
+            float xJitter = FlickerNoise.Value(now * 1.6 + phaseSeed + phase * 3f) * BoostEmberSwayAmount;
             Vector2 offset = new(xJitter, -phase * riseHeight);
 
             float r = Mathf.Lerp(radius, radius * 0.3f, phase);
@@ -310,14 +311,6 @@ public partial class AmmoHud : Control
             DrawCircle(spawn + offset, r, color);
         }
     }
-
-    /// <summary>서로 배수 관계가 아닌 세 개의 사인파를 더한 값(대략 -1~1) — 단일
-    /// 사인파는 기계적으로 규칙적으로 보여서, 실제 불꽃처럼 불규칙하게 일렁이는
-    /// flicker를 노이즈 텍스처 없이 흉내내는 흔한 방법이다.</summary>
-    private static float Flicker(double t) => (float)(
-        System.Math.Sin(t * 1.0) * 0.5 +
-        System.Math.Sin(t * 1.7 + 1.7) * 0.3 +
-        System.Math.Sin(t * 2.9 + 0.4) * 0.2);
 
     /// <summary>제어점 사이를 직선으로 잇는 대신 곡선(Catmull-Rom)으로 채워 넣을
     /// 구간당 세부 분할 수 — 클수록 더 매끄럽다(2026-08-14 재수정: "조금만 더
@@ -370,7 +363,7 @@ public partial class AmmoHud : Control
 
     /// <summary>불꽃 한 겹 — FlameProfile 제어점으로 기저는 넓고 끝은 뾰족한
     /// 실루엣의 오른쪽/왼쪽 변을 각각 계산한 뒤, 몸통 중간이 가장 많이 흔들리도록
-    /// (bump = 0(기저)→1(중간)→0(끝)) Flicker(다중 사인파)를 더한다. 좌/우 변은
+    /// (bump = 0(기저)→1(중간)→0(끝)) FlickerNoise(다중 사인파)를 더한다. 좌/우 변은
     /// 서로 다른 위상(phaseSeed와 +2.4rad 오프셋)을 써서 대칭이 아니라 자연스럽게
     /// 어긋나며 흔들린다. 각진 6개 제어점을 그대로 폴리곤 정점으로 쓰지 않고
     /// BuildSmoothEdge로 매끄러운 곡선으로 채운 뒤 그린다 — 직선 다각형 특유의
@@ -391,8 +384,8 @@ public partial class AmmoHud : Control
             float halfWidth = width * 0.5f * widthRatio;
             float y = -hi * height;
             float bump = 4f * hi * (1f - hi); // 0(기저/끝) → 1(중간).
-            float swayR = Flicker(now * BoostFlameWaveSpeed + hi * BoostFlameWaveFreq + phaseSeed) * BoostFlameWaveAmplitude * bump;
-            float swayL = Flicker(now * BoostFlameWaveSpeed + hi * BoostFlameWaveFreq + phaseSeed + 2.4) * BoostFlameWaveAmplitude * bump;
+            float swayR = FlickerNoise.Value(now * BoostFlameWaveSpeed + hi * BoostFlameWaveFreq + phaseSeed) * BoostFlameWaveAmplitude * bump;
+            float swayL = FlickerNoise.Value(now * BoostFlameWaveSpeed + hi * BoostFlameWaveFreq + phaseSeed + 2.4) * BoostFlameWaveAmplitude * bump;
 
             right[i] = basePos + new Vector2(halfWidth + swayR, y);
             left[i] = basePos + new Vector2(-halfWidth + swayL, y);

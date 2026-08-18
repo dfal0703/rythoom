@@ -40,12 +40,14 @@ namespace Rythoom.Adapter.Player;
 /// 콤보는 예전에 왼손+오른손 원소 조합으로 SheetMusicLibrary를 조회해 발동했는데,
 /// 장비가 단일 무기가 되면서 그 조회 기준(원소 페어)이 사라졌다 — 그래서
 /// 2026-08-14부터 장착 무기 하나로 조회하는 WeaponSheetMusicLibrary를 대신 쓴다
-/// (OnMeasureTail). 매칭 알고리즘(SheetMusicMatcher.Match)과 스킬 발동 경로
-/// (SkillCaster.TriggerSkill)는 예전 원소 콤보(fire_tornado 등) 때 그대로 재사용 —
-/// Match가 프리셋 타입 대신 Slots 목록을 받도록만 일반화해뒀다. 첫 무기 콤보는
-/// 산탄총의 "산탄 강화"(shotgun_boost) — 단일 → 롱 × 3 패턴을 마디 안에 정확히
-/// 맞추면 재발동마다 데미지 배율 단계가 오르는 중첩형 버프(SkillCaster의
-/// StackingSkillBuff 참고).
+/// (OnMeasureTail). 원소 콤보 시절 인프라(매칭 알고리즘 SheetMusicMatcher.Match,
+/// 스킬 발동 경로 SkillCaster.TriggerSkill)는 그대로 재사용 — Match가 프리셋
+/// 타입 대신 Slots 목록을 받도록만 일반화해뒀다. 첫 무기 콤보는 산탄총의 "산탄
+/// 강화"(shotgun_boost) — 단일 → 롱 × 3 패턴을 마디 안에 정확히 맞추면 재발동마다
+/// 데미지 배율 단계가 오르는 중첩형 버프(SkillCaster의 StackingSkillBuff 참고).
+/// (2026-08-18 리팩토링: 옛 원소 콤보 자체 — fire_tornado/fire_aura/fire_laser와
+/// GameManager의 원소 로딩 — 는 WeaponSheetMusicLibrary 도입 이후 어떤 악보에서도
+/// 참조되지 않는 죽은 코드였음이 확인돼 완전히 제거함.)
 ///
 /// "언제, 얼마나 잘 쳤는지" 판정/눈금 추적은 이 클래스가 맡고, "그래서 실제로
 /// 뭐가 나가는지"(투사체/스킬 이펙트 스폰, 데미지 계산)는 SkillCaster로 분리했다 —
@@ -56,12 +58,8 @@ namespace Rythoom.Adapter.Player;
 public partial class PlayerCombat : Node
 {
     [Export] public PackedScene? ProjectileScene;
-    [Export] public PackedScene? FireTornadoScene;
-    [Export] public PackedScene? FireAuraScene;
-    [Export] public PackedScene? FireLaserScene;
     [Export] public PackedScene? ShotgunMineScene;
     [Export] public float MuzzleOffset = 0.8f;
-    [Export] public float FireTornadoMaxRange = 50f;
     /// <summary>눈금 간 최대 도달 가능 오차(secondsPerBeat / 16) 대비 비율(0~1).
     /// 1을 넘으면 그 등급이 사실상 항상 나와버리니 넘기지 말 것 — SlotTimingWindow.FromBeatRatios 참고.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public double PerfectToleranceRatio = 0.35;
@@ -111,10 +109,6 @@ public partial class PlayerCombat : Node
     /// 마디가 끝날 때마다(MeasureTail) 전부 비운다. 콤보가 비활성화된 지금도 계속
     /// 기록해둔다 — 나중에 무기별 콤보를 다시 연결할 때 바로 쓸 수 있게.</summary>
     private readonly BeatNote?[] _measureInputs = new BeatNote?[SheetMusic.TickCount];
-
-    /// <summary>같은 인덱스의 _measureInputs가 기록될 때, 그 입력이 이상적인 눈금
-    /// 위치에서 몇 초 벗어나 있었는지(부호 있음). 판정 정확도 디버그용.</summary>
-    private readonly double?[] _measureOffsets = new double?[SheetMusic.TickCount];
 
     /// <summary>이번 마디에 각 눈금이 이미 한 번 판정을 받았는지. 마구 클릭해서 같은
     /// 눈금을 여러 번 노려보는 걸 막기 위해 — 한 눈금당 딱 한 번(Miss든 아니든)만
@@ -203,11 +197,8 @@ public partial class PlayerCombat : Node
         _controller = GetParent<FpsController>();
         _skillCaster = new SkillCaster(_controller, _gameManager, _conductor,
             ProjectileScene ?? GD.Load<PackedScene>("res://scenes/projectile.tscn"),
-            FireTornadoScene ?? GD.Load<PackedScene>("res://scenes/fire_tornado.tscn"),
-            FireAuraScene ?? GD.Load<PackedScene>("res://scenes/fire_aura.tscn"),
-            FireLaserScene ?? GD.Load<PackedScene>("res://scenes/fire_laser.tscn"),
             ShotgunMineScene ?? GD.Load<PackedScene>("res://scenes/shotgun_mine.tscn"),
-            MuzzleOffset, FireTornadoMaxRange);
+            MuzzleOffset);
 
         _inputBuffer.BasicAttackPressed += OnBasicAttackPressed;
         _inputBuffer.ChargeAttackPressed += OnChargeAttackPressed;
@@ -277,7 +268,6 @@ public partial class PlayerCombat : Node
         if (grade != InputGrade.Miss)
         {
             _measureInputs[slot] = new BeatNote(weaponId, NoteKind.Single);
-            _measureOffsets[slot] = offsetSeconds;
         }
 
         // 판정과 무관하게 항상 발사 — 데미지 배율만 grade를 따라간다(클래스 doc 참고).
@@ -319,7 +309,6 @@ public partial class PlayerCombat : Node
         if (grade != InputGrade.Miss)
         {
             _measureInputs[slot] = new BeatNote(weaponId, NoteKind.Single);
-            _measureOffsets[slot] = offsetSeconds;
         }
 
         _heldWeaponId = weaponId;
@@ -364,6 +353,19 @@ public partial class PlayerCombat : Node
         if (!IsPastMinHoldThreshold)
         {
             // 너무 짧게 눌렀다 뗌 — 차지 미완성, 발동하지 않고 조용히 정리한다.
+            //
+            // 버그 수정(2026-08-18, "우클릭을 단일 클릭처럼 누르면 롱노트가 아니라
+            // 단일 노트로 판정이 되더라고. 우클릭은 오직 롱노트만 되게 해줘"):
+            // OnChargeAttackPressed가 눌린 순간 나중에 Hold로 승격시킬 자리표시자로
+            // _measureInputs[_heldStartSlot]에 NoteKind.Single을 임시로 넣어두는데
+            // (382행 근처에서 이 자리를 찾아 HoldStart로 바꿈), 여기서 미완성으로
+            // 끝나면 그 승격이 일어나지 않아 임시 Single 기록이 그대로 남아있었다 —
+            // 즉 우클릭을 짧게 탭하면 실제로는 아무 것도 발동 안 하는데도 콤보
+            // 판정 그리드에는 "좌클릭 단일 노트"처럼 기록돼 버그를 냈다. 여기서
+            // 그 임시 기록을 지워서, 미완성 차지는 콤보 판정에서도 완전히
+            // 없었던 일이 되게 한다(_slotClaimed는 그대로 둬 — 이번 마디에
+            // 이 눈금은 이미 소모됐다는 규칙은 유지).
+            _measureInputs[_heldStartSlot] = null;
             _heldWeaponId = null;
             return;
         }
@@ -387,7 +389,6 @@ public partial class PlayerCombat : Node
             _conductor.SecondsPerBeat, SheetMusic.TickCount,
             PerfectToleranceRatio, GreatToleranceRatio);
         var grade = timingWindow.Grade(offsetSeconds);
-        _measureOffsets[lastFilled] = offsetSeconds;
 
         if (lastFilled != _heldStartSlot && _measureInputs[lastFilled] is { Kind: NoteKind.Hold } lastNote && grade != InputGrade.Miss)
             _measureInputs[lastFilled] = lastNote with { Kind = NoteKind.HoldEnd };
@@ -444,7 +445,6 @@ public partial class PlayerCombat : Node
         }
 
         System.Array.Clear(_measureInputs, 0, _measureInputs.Length);
-        System.Array.Clear(_measureOffsets, 0, _measureOffsets.Length);
         System.Array.Clear(_slotClaimed, 0, _slotClaimed.Length);
     }
 }

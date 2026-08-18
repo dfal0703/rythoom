@@ -1,5 +1,6 @@
 using Godot;
 using Rythoom.Adapter.Autoload;
+using Rythoom.Adapter.Combat;
 
 namespace Rythoom.Adapter.Player;
 
@@ -107,13 +108,13 @@ public partial class FpsController : CharacterBody3D
         float amount = _shakeTrauma;
         double now = Time.GetTicksMsec() / 1000.0;
 
-        float offsetX = Flicker(now * 45.0) * ShakeMaxOffset * amount;
-        float offsetY = Flicker(now * 45.0 + 5.7) * ShakeMaxOffset * amount;
+        float offsetX = FlickerNoise.Value(now * 45.0) * ShakeMaxOffset * amount;
+        float offsetY = FlickerNoise.Value(now * 45.0 + 5.7) * ShakeMaxOffset * amount;
         Camera.Position = _cameraBasePosition + new Vector3(offsetX, offsetY, 0f);
 
         var rot = Camera.Rotation;
-        rot.Y = Flicker(now * 35.0 + 4.1) * Mathf.DegToRad(ShakeMaxYawDegrees) * amount;
-        rot.Z = Flicker(now * 35.0 + 1.3) * Mathf.DegToRad(ShakeMaxRollDegrees) * amount;
+        rot.Y = FlickerNoise.Value(now * 35.0 + 4.1) * Mathf.DegToRad(ShakeMaxYawDegrees) * amount;
+        rot.Z = FlickerNoise.Value(now * 35.0 + 1.3) * Mathf.DegToRad(ShakeMaxRollDegrees) * amount;
         Camera.Rotation = rot;
 
         if (_shakeTrauma <= 0f)
@@ -125,13 +126,6 @@ public partial class FpsController : CharacterBody3D
             Camera.Rotation = restRot;
         }
     }
-
-    /// <summary>서로 배수 관계가 아닌 세 사인파를 더한 값(대략 -1~1) — AmmoHud.Flicker와
-    /// 같은 방식으로 불규칙한 떨림을 흉내낸다.</summary>
-    private static float Flicker(double t) => (float)(
-        System.Math.Sin(t * 1.0) * 0.5 +
-        System.Math.Sin(t * 1.7 + 1.7) * 0.3 +
-        System.Math.Sin(t * 2.9 + 0.4) * 0.2);
 
     public override void _UnhandledInput(InputEvent @event)
     {

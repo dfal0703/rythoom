@@ -16,18 +16,16 @@ public enum GameFlowState
 /// <summary>
 /// 전역 게임 흐름 상태 보관용 Autoload. 실제 상태 "전이" 규칙은 Godot State Charts
 /// 애드온(addons/godot_state_charts)으로 별도 구성 예정 — 이 클래스는 현재 상태,
-/// 원소 데이터(.tres) 로딩, 로비에서 고른 원소 2종 같은 세션 데이터를 들고 있는 저장소 역할.
+/// 무기 데이터(.tres) 로딩 같은 세션 데이터를 들고 있는 저장소 역할.
+///
+/// (2026-08-18 리팩토링: 원소 데이터 로딩/조회는 예전 "왼손/오른손 원소 콤보"
+/// 시절 인프라였는데, 무기 시스템 도입 이후 그 콤보 발동 경로(fire_tornado 등)가
+/// 어떤 악보에서도 참조되지 않는 죽은 코드였음이 확인돼 전부 제거함 — Elements/
+/// TryGetElement/LoadElements, resources/elements/*.tres, ElementResource.cs,
+/// ElementDefinition.cs 전부 포함.)
 /// </summary>
 public partial class GameManager : Node
 {
-    private static readonly string[] ElementResourcePaths =
-    {
-        "res://resources/elements/fire.tres",
-        "res://resources/elements/holy.tres",
-        "res://resources/elements/wind.tres",
-        "res://resources/elements/earth.tres",
-    };
-
     private static readonly string[] WeaponResourcePaths =
     {
         "res://resources/weapons/shotgun.tres",
@@ -44,14 +42,6 @@ public partial class GameManager : Node
     /// 우클릭(차지 공격)은 서로 다른 무기가 아니라 이 하나의 무기가 갖는 두 가지
     /// 공격 방식일 뿐이다.</summary>
     public string? EquippedWeaponId { get; private set; }
-
-    /// <summary>콤보 스킬(fire_tornado/fire_aura/fire_laser)이 여전히 원소 조합으로
-    /// SheetMusicLibrary를 조회해 발동하므로(SkillCaster.TriggerSkill, 코드는 그대로
-    /// 유지) 원소 데이터 자체는 계속 로드해둔다 — 다만 로드아웃(왼손/오른손 배정)은
-    /// 더 이상 없고, 무기 시스템과는 별개로 콤보 발동은 이번 작업 범위에서 비활성화
-    /// 상태다(PlayerCombat.OnMeasureTail 참고).</summary>
-    public IReadOnlyDictionary<string, ElementDefinition> Elements => _elements;
-    private readonly Dictionary<string, ElementDefinition> _elements = new();
 
     public IReadOnlyDictionary<string, WeaponDefinition> Weapons => _weapons;
     private readonly Dictionary<string, WeaponDefinition> _weapons = new();
@@ -88,15 +78,16 @@ public partial class GameManager : Node
     /// 별도로 센다 — Enemy.Die()가 몬스터 종류와 무관하게 항상 호출.</summary>
     public int TotalKillCount { get; private set; }
 
-    /// <summary>배틀맵 진입 시각(Time.GetTicksMsec()) — 사망 화면의 "버틴 시간"을
-    /// 계산하는 기준. 재앙의 군단 카운트다운(_legionCountdownStartMs)과 같은
-    /// 패턴으로 ResetBattleObjective에서 실제 시각을 찍고, ResetBattleObjectiveState
-    /// 에서 0으로 되돌린다.</summary>
-    private double _battleStartMs;
-
-    /// <summary>지금 시점 기준 이 배틀에서 흐른 시간(초) — 사망 순간 DeathScreen이
-    /// 한 번 읽어서 "버틴 시간"으로 표시한다.</summary>
-    public double BattleElapsedSeconds => (Time.GetTicksMsec() - _battleStartMs) / 1000.0;
+    /// <summary>배틀 시작(ResetBattleObjective)부터 흐른 시간(초) — 사망 화면의
+    /// "버틴 시간"을 계산하는 기준. 2026-08-18 재수정: "일시정지 중에 버프 지속시간이
+    /// 흐르는거 같은데, 일시정지는 모든 시간의 흐름이 멈추어야 해" — 예전엔
+    /// Time.GetTicksMsec()(실제 벽시계, 일시정지와 무관하게 항상 흐름) 기준
+    /// 시작 시각을 찍어두고 "지금 - 시작"으로 계산했는데, 이러면 일시정지 메뉴를
+    /// 오래 띄워놔도 그 시간만큼 그대로 흘러버린다. _Process(delta)에서 직접
+    /// 누적하는 방식으로 바꿨다 — GameManager는 별도 ProcessMode 지정이 없어
+    /// 기본값(Pausable)이라, 일시정지 중엔 _Process 자체가 안 불려서 누적이
+    /// 저절로 멈춘다(추가 분기 코드 없이 "안 불림 = 안 흐름"이 자동으로 보장됨).</summary>
+    public double BattleElapsedSeconds { get; private set; }
 
     /// <summary>2026-08-18 사용자 요청("상호작용 키" 관련) — "보스 제단 상호작용
     /// 목표가 생기기 전까지는 상호작용이 불가능해. 해당 목표가 생기면 활성화됨
@@ -109,40 +100,40 @@ public partial class GameManager : Node
     [Signal]
     public delegate void BossAltarObjectiveReadyEventHandler();
 
-    /// <summary>2026-08-18 사용자 요청: "어떤 이유로든 타이틀 화면으로 돌아가면,
-    /// 모든 타이머와 모든 값이 초기화 되어야 해. 지금 타이머가 죽어서 타이틀
-    /// 갔다왔음에도 그대로임." — 실제 원인은 GetTree().CreateTimer로 예약해둔
-    /// 콜백(재앙의 군단 카운트다운, 보스 제단 딜레이)이 씬이 바뀌어도 절대 취소되지
-    /// 않는다는 점이었다. GameManager는 Autoload라 죽지 않으므로, 예전 판에서 예약된
-    /// 타이머가 새 판이 시작된 뒤(ResetBattleObjective가 다시 불린 뒤)에도 계속
-    /// 살아있다가 엉뚱한 타이밍에 발동해 방금 리셋한 상태를 다시 덮어써버렸다.
-    /// ResetBattleObjective/ResetAll을 부를 때마다 이 토큰을 올리고, 예약된 콜백이
-    /// 실제로 실행될 때 그 시점의 토큰이 "지금" 토큰과 같은지 확인해서 — 다르면(이미
-    /// 지나간 세션에서 예약된 낡은 콜백이면) 조용히 무시한다.</summary>
-    private int _battleSessionToken;
-
-    private void OnBossAltarObjectiveReady(int token)
-    {
-        if (token != _battleSessionToken)
-            return;
-
-        BossAltarReady = true;
-        EmitSignal(SignalName.BossAltarObjectiveReady);
-    }
-
     /// <summary>2026-08-18 사용자 요청: "재앙의 군단 소환까지 - 03:00 에서 타이머가
     /// 줄어드는거지. 타이머가 끝나면 ... 재앙의 군단 몬스터가 스폰돼." — 배틀맵
     /// 진입 시점부터 흐르는 별도 카운트다운. 실제 시간 재기는 여기(단일 소스)에서
-    /// SceneTreeTimer로 한 번만 하고, BattleObjectiveHud는 LegionRemainingSeconds를
-    /// 매 프레임 읽어 표시만 하며, EnemySpawner(재앙의 군단 전용 노드)는
+    /// _Process 누적으로 하고, BattleObjectiveHud는 LegionRemainingSeconds를 매
+    /// 프레임 읽어 표시만 하며, EnemySpawner(재앙의 군단 전용 노드)는
     /// LegionTimerElapsed를 구독해 스폰을 시작한다 — 표시와 실제 발동 타이밍이
-    /// 어긋날 일이 없다.</summary>
+    /// 어긋날 일이 없다.
+    ///
+    /// 재수정(2026-08-18, "일시정지 중에 버프 지속시간이 흐르는거 같은데, 일시정지는
+    /// 모든 시간의 흐름이 멈추어야 해" — 리팩토링 지시 중 하나): 예전엔
+    /// GetTree().CreateTimer(...)로 한 번 예약해두는 방식이었는데, Godot의
+    /// SceneTreeTimer는 기본값이 processAlways=true라 일시정지와 무관하게 실제
+    /// 시간이 흐르는 대로 카운트다운되는 게 기본 동작이다 — 즉 일시정지 메뉴를
+    /// 오래 띄워놔도 재앙의 군단 소환 타이머는 그동안 계속 줄어들고 있었다. 게다가
+    /// CreateTimer 콜백은 씬이 바뀌어도 취소되지 않는 문제까지 있어서(GameManager는
+    /// Autoload라 죽지 않음) 한때 별도의 세션 토큰(_battleSessionToken)으로 낡은
+    /// 콜백을 걸러내야 했다. 지금은 _Process(delta)에서 직접 누적하는 방식으로
+    /// 바꿔서 두 문제를 한 번에 없앴다 — GameManager가 Pausable(기본값, 별도 지정
+    /// 없음)이라 일시정지 중엔 _Process 자체가 안 불려 누적이 저절로 멈추고, 예약된
+    /// "미래의 콜백"이라는 게 아예 없어져서(매 프레임 직접 조건을 검사) 세션 토큰
+    /// 같은 별도 무효화 장치도 더 이상 필요 없다.
+    /// </summary>
     // 2026-08-18 재수정: "재앙의 군단 스폰시간 60초로 늘리고" — 테스트값(10초)에서
     // 60초로 조정.
     public const double LegionCountdownSeconds = 60.0;
 
     public bool LegionActive { get; private set; }
-    private double _legionCountdownStartMs;
+    private double _legionElapsedSeconds;
+
+    /// <summary>목표 달성 순간부터 BossPromptDelaySeconds가 지나면 BossAltarReady를
+    /// true로 바꾸고 신호를 보낸다 — 위 재앙의 군단 타이머와 같은 이유로 CreateTimer
+    /// 대신 _Process 누적을 쓴다.</summary>
+    private bool _bossPromptPending;
+    private double _bossPromptElapsedSeconds;
 
     [Signal]
     public delegate void LegionTimerElapsedEventHandler();
@@ -150,13 +141,47 @@ public partial class GameManager : Node
     /// <summary>지금 시점 기준 재앙의 군단 소환까지 남은 시간(초) — 0 밑으로는 안
     /// 내려간다. LegionActive가 true가 된 뒤에는 UI가 이 값 대신 LegionActive를 보고
     /// 별도 문구를 그린다(BattleObjectiveHud 참고).</summary>
-    public double LegionRemainingSeconds =>
-        Mathf.Max(0.0, LegionCountdownSeconds - (Time.GetTicksMsec() - _legionCountdownStartMs) / 1000.0);
+    public double LegionRemainingSeconds => Mathf.Max(0.0, LegionCountdownSeconds - _legionElapsedSeconds);
 
-    private void OnLegionCountdownElapsed(int token)
+    public override void _Process(double delta)
     {
-        if (token != _battleSessionToken || LegionActive)
+        // 배틀 중이 아니면(로비/타이틀) 아무 것도 누적하지 않는다 — 예전엔
+        // GetTree().CreateTimer(...)가 ResetBattleObjective()에서 딱 한 번만
+        // 예약되는 구조라 배틀 밖에서는 애초에 타이머 자체가 존재하지 않았는데,
+        // 여기서 그 조건을 빼먹으면 타이틀 화면에 오래 머물기만 해도 재앙의 군단
+        // 타이머가 흘러버린다.
+        if (!BattleTimersActive)
             return;
+
+        BattleElapsedSeconds += delta;
+
+        if (!LegionActive)
+        {
+            _legionElapsedSeconds += delta;
+            if (_legionElapsedSeconds >= LegionCountdownSeconds)
+                ActivateLegion();
+        }
+
+        if (_bossPromptPending)
+        {
+            _bossPromptElapsedSeconds += delta;
+            if (_bossPromptElapsedSeconds >= BossPromptDelaySeconds)
+            {
+                _bossPromptPending = false;
+                BossAltarReady = true;
+                EmitSignal(SignalName.BossAltarObjectiveReady);
+            }
+        }
+    }
+
+    /// <summary>배틀 관련 시간 누적이 지금 진행 중인지 — ResetBattleObjective()(배틀맵
+    /// 진입)에서 true, ResetBattleObjectiveState()(배틀 종료/타이틀 복귀)에서 false로
+    /// 돌아간다. 이 값이 false인 동안은 _Process가 즉시 리턴하므로 재앙의 군단/보스
+    /// 프롬프트/버틴 시간 전부 로비·타이틀에서는 흐르지 않는다.</summary>
+    private bool BattleTimersActive { get; set; }
+
+    private void ActivateLegion()
+    {
         LegionActive = true;
         EmitSignal(SignalName.LegionTimerElapsed);
 
@@ -173,31 +198,28 @@ public partial class GameManager : Node
         NormalMonsterObjectiveDone = false;
         BossAltarReady = false;
         LegionActive = false;
-        _legionCountdownStartMs = 0.0;
+        _legionElapsedSeconds = 0.0;
+        _bossPromptPending = false;
+        _bossPromptElapsedSeconds = 0.0;
         TotalKillCount = 0;
-        _battleStartMs = 0.0;
+        BattleElapsedSeconds = 0.0;
+        BattleTimersActive = false;
     }
 
     /// <summary>배틀맵 진입 시(CombatSession) 호출 — 이전 판의 처치 수/타이머가 새
     /// 판으로 새지 않도록 초기화하고, 재앙의 군단 카운트다운을 새로 시작한다.</summary>
     public void ResetBattleObjective()
     {
-        _battleSessionToken++; // 이전 세션에서 예약된 콜백을 전부 무효화.
-        int token = _battleSessionToken;
-
         ResetBattleObjectiveState();
-        _legionCountdownStartMs = Time.GetTicksMsec();
-        _battleStartMs = Time.GetTicksMsec();
-        GetTree().CreateTimer(LegionCountdownSeconds).Timeout += () => OnLegionCountdownElapsed(token);
+        BattleTimersActive = true;
     }
 
     /// <summary>타이틀 화면에 도달하면(TitleScreen._Ready, "어떤 이유로든") 호출 —
     /// 배틀 상태를 전부 초기값으로 되돌리고, 장착 무기도 최초 부팅 시 기본값으로
     /// 되돌린다. 새 카운트다운은 시작하지 않는다(타이틀에서는 어떤 배틀도 진행
-    /// 중이 아니므로) — 세션 토큰만 올려서 이전에 예약돼 있던 콜백을 무효화한다.</summary>
+    /// 중이 아니므로).</summary>
     public void ResetAll()
     {
-        _battleSessionToken++;
         ResetBattleObjectiveState();
         SetEquippedWeapon(DefaultWeaponId);
     }
@@ -228,8 +250,8 @@ public partial class GameManager : Node
             $"목표 완료 : 일반 몬스터 처치 - {NormalMonsterKillCount}/{NormalMonsterKillTarget}",
             NoticeCenter.QuestCompleteColor);
 
-        int token = _battleSessionToken;
-        GetTree().CreateTimer(BossPromptDelaySeconds).Timeout += () => OnBossAltarObjectiveReady(token);
+        _bossPromptPending = true;
+        _bossPromptElapsedSeconds = 0.0;
     }
 
     /// <summary>로비 제단에서 아무것도 고르지 않은 채로 테스트할 때를 위한 기본값 —
@@ -239,24 +261,8 @@ public partial class GameManager : Node
 
     public override void _Ready()
     {
-        LoadElements();
         LoadWeapons();
         SetEquippedWeapon(DefaultWeaponId);
-    }
-
-    private void LoadElements()
-    {
-        foreach (var path in ElementResourcePaths)
-        {
-            var resource = GD.Load<ElementResource>(path);
-            if (resource is null)
-            {
-                GD.PushError($"원소 리소스를 찾을 수 없습니다: {path}");
-                continue;
-            }
-            var def = resource.ToCore();
-            _elements[def.Id] = def;
-        }
     }
 
     private void LoadWeapons()
@@ -281,17 +287,6 @@ public partial class GameManager : Node
     {
         EquippedWeaponId = weaponId;
         EmitSignal(SignalName.EquippedWeaponChanged, weaponId);
-    }
-
-    public bool TryGetElement(string? elementId, out ElementDefinition element)
-    {
-        if (elementId is not null && _elements.TryGetValue(elementId, out var found))
-        {
-            element = found;
-            return true;
-        }
-        element = default!;
-        return false;
     }
 
     public bool TryGetWeapon(string? weaponId, out WeaponDefinition weapon)

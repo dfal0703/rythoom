@@ -53,7 +53,11 @@ public partial class ShardBurstEffect : Node3D
                 .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);
         }
 
-        GetTree().CreateTimer(Duration).Timeout += QueueFree;
+        // processAlways: false — 2026-08-18 "일시정지는 모든 시간의 흐름이 멈추어야
+        // 해" 리팩토링: SceneTreeTimer 기본값(processAlways=true)은 일시정지와
+        // 무관하게 흐르므로, 위 Tween(파괴 대상 노드에 바인딩되어 자동으로 일시정지와
+        // 함께 멈춤)과 타이밍이 어긋나 애니메이션이 안 끝났는데 먼저 사라질 수 있었다.
+        GetTree().CreateTimer(Duration, processAlways: false).Timeout += QueueFree;
     }
 
     private static void SetShardAlpha(StandardMaterial3D material, Color baseColor, float alpha)

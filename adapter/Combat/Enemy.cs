@@ -208,6 +208,9 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
     private TerrainHeightField? _heightField;
     private Node3D? _target;
 
+    private int _climbProbeCounter;
+    private float _climbProbeAccumulatedDelta;
+
     /// <summary>PlayerHurtZone이 IContactDamageSource로 읽는 값 — 몬스터 종류마다
     /// 다르다(2026-08-18, "재앙의 군단"은 4배).</summary>
     public double ContactDamage => _definition.ContactDamage;
@@ -341,7 +344,22 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
         Velocity = velocity;
         MoveAndSlide();
 
-        ClimbOverBlockingMonsters(intendedDir, (float)delta);
+        // 오르기 판정 레이캐스트(ClimbProbeDistanceFractions당 1발, 최대 3발)를 매
+        // 물리 프레임 대신 ClimbProbeIntervalFrames 프레임마다 한 번만 쏜다 — 몬스터
+        // 수에 비례해 스케일하는 부분이라(추격 중엔 intendedDir이 거의 항상 0이
+        // 아니라서 매 프레임 실행됨) 순수 최적화로 완화한다(2026-08-18 리팩토링).
+        // 건너뛴 프레임들의 delta를 누적해서 넘기므로 ClimbRiseSpeed 기준 실제
+        // 상승 속도(m/s)는 그대로 유지되고, 다만 상승이 프레임당이 아니라
+        // ClimbProbeIntervalFrames마다 한 번씩 계단식으로 갱신된다 — 60fps 기준
+        // 2프레임(약 33ms) 간격이라 체감상 오르기 동작이 달라지지 않는다.
+        _climbProbeAccumulatedDelta += (float)delta;
+        _climbProbeCounter++;
+        if (_climbProbeCounter >= ClimbProbeIntervalFrames)
+        {
+            _climbProbeCounter = 0;
+            ClimbOverBlockingMonsters(intendedDir, _climbProbeAccumulatedDelta);
+            _climbProbeAccumulatedDelta = 0f;
+        }
         RecoverIfFallenThroughTerrain();
     }
 
@@ -368,6 +386,11 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
     /// 피드백을 받았다(2026-08-14) — ClimbProbeDistanceFractions로 이동 방향을
     /// 따라 여러 지점을 순서대로 찔러봐서 명중률을 높인다.</summary>
     private static readonly float[] ClimbProbeDistanceFractions = { 0.3f, 0.6f, 1.0f };
+
+    /// <summary>오르기 판정 레이캐스트를 매 물리 프레임이 아니라 이 프레임마다 한 번씩만
+    /// 쏜다 — 60fps 기준 2프레임(약 33ms)이라 체감 차이 없이 레이캐스트 수를 절반으로
+    /// 줄인다.</summary>
+    private const int ClimbProbeIntervalFrames = 2;
 
     private void ClimbOverBlockingMonsters(Vector3 intendedDir, float delta)
     {

@@ -11,15 +11,7 @@ public static class ShockwaveEffectSpawner
 {
     private static PackedScene? _scene;
 
-    public static void Spawn(Node caller, Vector3 position, float radius)
-    {
-        _scene ??= GD.Load<PackedScene>("res://scenes/shockwave_effect.tscn");
-
-        var effect = _scene.Instantiate<ShockwaveEffect>();
-        effect.SetRadius(radius);
-        // GlobalPosition은 트리에 들어간 뒤에 설정 — SkillCaster.FireShotgunPellets와 동일한
-        // 이유(트리 밖 노드에 GlobalPosition을 쓰면 조용히 무시되고 (0,0,0)에 생성됨).
-        caller.GetTree().CurrentScene.AddChild(effect);
-        effect.GlobalPosition = position;
-    }
+    public static void Spawn(Node caller, Vector3 position, float radius) =>
+        EffectSpawnerHelper.SpawnAt<ShockwaveEffect>(caller, ref _scene,
+            "res://scenes/shockwave_effect.tscn", position, e => e.SetRadius(radius));
 }

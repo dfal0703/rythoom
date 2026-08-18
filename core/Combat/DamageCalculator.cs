@@ -8,14 +8,6 @@ namespace Rythoom.Core.Combat;
 /// </summary>
 public static class DamageCalculator
 {
-    /// <summary>두 원소를 동시 사용할 때의 기본 피해 (조합 스킬 발동 이전, 단순 병타 시).
-    /// 콤보 스킬(fire_tornado 등)이 그대로 쓰는 계산이라 남겨둔다 — 평타(단일 원소)
-    /// 쪽은 무기 시스템(WeaponPelletDamage 등)으로 대체됐다.</summary>
-    public static double DualElementDamage(ElementDefinition left, ElementDefinition right)
-    {
-        return left.BaseDamage + right.BaseDamage;
-    }
-
     /// <summary>판정 등급에 따른 데미지 배율 — 2026-08-14 사용자 요청으로 "판정에
     /// 상관없이 아무때나 눌러도 발사"하도록 바뀌면서, 예전처럼 Miss면 아예 발사를
     /// 막는 대신 이 배율로 약하게나마 항상 맞게 했다. 판정에 가까울수록(Perfect에

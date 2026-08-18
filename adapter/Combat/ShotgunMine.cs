@@ -41,6 +41,20 @@ namespace Rythoom.Adapter.Combat;
 ///    FallGravity×delta를 깎는다. FallGravity를 일반 캐릭터보다 확 크게(30) 잡아서
 ///    "빠르게 떨어지는" 박격포탄 같은 느낌을 낸다(사실적인 낙하가 아니라 의도적인
 ///    과장 — 사용자 지정: "포물선으로 빠르게 떨어지도록").
+///
+/// 버그 수정(2026-08-18, "지뢰탄이 한번씩 땅바닥으로 꺼져버리는 현상 발생. 주로
+/// 위를 보고 발사할 때"): 비행 중 충돌 감지를 Area3D.BodyEntered(겹침 신호)에만
+/// 맡겼던 게 원인 — 겹침 판정은 그 물리 프레임에 실제로 겹쳐 있어야만 발동하는
+/// 이산적 검사라, 한 프레임 이동 거리가 지형(두께 없는 트라이메시)을 완전히
+/// 통과해버리면 겹침 자체가 한 번도 안 잡히고 그대로 뚫고 지나간다. 위를 보고
+/// 쏘면 거의 수직으로 솟았다 그대로 떨어지는 궤적이 되는데, 정점에서부터
+/// FallGravity(30)로 오래 가속하며 떨어지다 보니 지면 높이에 도달할 즈음엔
+/// 수직 속도가 상당히 커져(프레임당 이동 거리 수십 cm) 콜리전 반지름(0.06m)짜리
+/// 지형 표면을 그대로 관통하기 쉬웠다. 매 프레임 "이번 프레임에 움직일 구간"을
+/// 레이캐스트(PhysicsDirectSpaceState3D.IntersectRay)로 먼저 스캔해서, 그 구간
+/// 안에서 뭔가에 부딪히면 통과 없이 정확히
+/// 그 지점에서 멈추도록(TrySweepHit) 바꿨다 — Area3D 겹침 신호(OnBodyEntered)는
+/// 더 이상 비행 중 충돌 감지에 쓰지 않는다.
 /// </summary>
 public partial class ShotgunMine : Area3D
 {
@@ -66,11 +80,19 @@ public partial class ShotgunMine : Area3D
     public double Damage { get; private set; }
     public string WeaponId { get; private set; } = "";
 
+    /// <summary>무장 후 폭발 판정(damageable 그룹 전체 스캔)을 몇 물리 프레임마다
+    /// 한 번씩만 하도록 완화 — 지뢰탄이 20~30발까지 나가고 최대 24초(LingerSeconds)
+    /// 무장 상태를 유지하다 보니 지뢰 수 × 몬스터 수 × 60fps로 스케일하던 걸,
+    /// 4프레임(60fps 기준 약 67ms)에 한 번으로 줄여도 "밟으면 터짐" 체감에는 차이가
+    /// 없다(2026-08-18 리팩토링, 순수 최적화 — 폭발 판정 로직 자체는 그대로).</summary>
+    private const int DetonateScanIntervalFrames = 4;
+
     private Vector3 _velocity;
     private float _flightElapsed;
     private bool _landed;
     private float _landedElapsed;
     private bool _armed;
+    private int _detonateScanCounter;
 
     public void Configure(Vector3 direction, double damage, string weaponId)
     {
@@ -81,7 +103,6 @@ public partial class ShotgunMine : Area3D
 
     public override void _Ready()
     {
-        BodyEntered += OnBodyEntered;
         _velocity = Direction * Speed;
 
         if (HasNode(IconPath) && GetNode(IconPath) is Sprite3D icon)
@@ -93,7 +114,20 @@ public partial class ShotgunMine : Area3D
         if (!_landed)
         {
             _velocity.Y -= FallGravity * (float)delta;
-            GlobalPosition += _velocity * (float)delta;
+            Vector3 from = GlobalPosition;
+            Vector3 to = from + _velocity * (float)delta;
+
+            if (TrySweepHit(from, to, out Vector3 hitPosition, out Node3D? hitBody))
+            {
+                GlobalPosition = hitPosition;
+                if (hitBody is IDamageable)
+                    TryDetonate(); // 날아가다 적을 직접 맞히면 그 자리에서 즉시 폭발.
+                else
+                    Land(); // 지형/벽/장애물 등과 부딪히면 그 자리에 착지해서 지뢰로 전환.
+                return;
+            }
+
+            GlobalPosition = to;
 
             _flightElapsed += (float)delta;
             if (_flightElapsed >= MaxFlightSeconds)
@@ -105,22 +139,44 @@ public partial class ShotgunMine : Area3D
         if (!_armed && _landedElapsed >= ArmDelaySeconds)
             _armed = true;
 
-        if (_armed && TryDetonate())
-            return;
+        if (_armed)
+        {
+            _detonateScanCounter++;
+            if (_detonateScanCounter >= DetonateScanIntervalFrames)
+            {
+                _detonateScanCounter = 0;
+                if (TryDetonate())
+                    return;
+            }
+        }
 
         if (_landedElapsed >= LingerSeconds)
             QueueFree();
     }
 
-    private void OnBodyEntered(Node3D body)
+    /// <summary>이번 물리 프레임에 실제로 이동할 구간(from→to)을 레이캐스트로 미리
+    /// 스캔해서, 그 구간 안에서 뭔가에 부딪히면 통과하지 못하도록 정확히 그
+    /// 지점에서 멈춘다 — Area3D 겹침 신호와 달리 이동 거리가 아무리 커도(빠른
+    /// 낙하) 중간에 뭔가를 스치기만 해도 반드시 잡아낸다. CollisionMask=3(장애물+
+    /// 지형)은 기존 Area3D collision_mask와 동일한 대상 — 플레이어는 기존
+    /// OnBodyEntered와 같은 정책으로 무시(관통)한다.</summary>
+    private bool TrySweepHit(Vector3 from, Vector3 to, out Vector3 hitPosition, out Node3D? hitBody)
     {
-        if (_landed || body.IsInGroup("player"))
-            return;
+        var spaceState = GetWorld3D().DirectSpaceState;
+        var query = PhysicsRayQueryParameters3D.Create(from, to);
+        query.CollisionMask = 3;
+        var hit = spaceState.IntersectRay(query);
 
-        if (body is IDamageable)
-            TryDetonate(); // 날아가다 적을 직접 맞히면 그 자리에서 즉시 폭발.
-        else
-            Land(); // 지형/벽/장애물 등과 부딪히면 그 자리에 착지해서 지뢰로 전환.
+        if (hit.Count == 0 || (hit["collider"].As<Node3D>() is { } collider && collider.IsInGroup("player")))
+        {
+            hitPosition = to;
+            hitBody = null;
+            return false;
+        }
+
+        hitPosition = hit["position"].AsVector3();
+        hitBody = hit["collider"].As<Node3D>();
+        return true;
     }
 
     private void Land()

@@ -7,12 +7,7 @@ public static class EnemyDeathEffectSpawner
 {
     private static PackedScene? _scene;
 
-    public static void Spawn(Node caller, Vector3 position)
-    {
-        _scene ??= GD.Load<PackedScene>("res://scenes/enemy_death_effect.tscn");
-
-        var effect = _scene.Instantiate<DeathPuffEffect>();
-        caller.GetTree().CurrentScene.AddChild(effect);
-        effect.GlobalPosition = position;
-    }
+    public static void Spawn(Node caller, Vector3 position) =>
+        EffectSpawnerHelper.SpawnAt<DeathPuffEffect>(caller, ref _scene,
+            "res://scenes/enemy_death_effect.tscn", position);
 }

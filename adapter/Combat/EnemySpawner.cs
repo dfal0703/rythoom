@@ -21,7 +21,9 @@ namespace Rythoom.Adapter.Combat;
 public partial class EnemySpawner : Node3D
 {
     [Export] public PackedScene? EnemyScene;
-    [Export] public EnemyResource? EnemyDefinition;
+    /// <summary>지정하지 않으면 resources/enemies/basic.tres를 기본값으로 쓴다. 이름이
+    /// Core.Combat.EnemyDefinition(레코드 타입)과 겹치지 않도록 Override를 붙였다.</summary>
+    [Export] public EnemyResource? EnemyResourceOverride;
     [Export] public double SpawnIntervalSeconds = 3.0;
     [Export] public float SpawnRadiusMin = 14f;
     [Export] public float SpawnRadiusMax = 22f;
@@ -103,9 +105,9 @@ public partial class EnemySpawner : Node3D
         }
 
         var enemy = _enemyScene.Instantiate<Enemy>();
-        var definition = (EnemyDefinition ?? GD.Load<EnemyResource>("res://resources/enemies/basic.tres")).ToCore();
+        var definition = (EnemyResourceOverride ?? GD.Load<EnemyResource>("res://resources/enemies/basic.tres")).ToCore();
         enemy.Configure(definition, _heightField!, _player);
-        // GlobalPosition은 트리에 들어간 뒤에 설정 — Projectile/FireTornado와 동일한 이유.
+        // GlobalPosition은 트리에 들어간 뒤에 설정 — Projectile과 동일한 이유.
         GetTree().CurrentScene.AddChild(enemy);
         enemy.GlobalPosition = spawnPosition.Value;
     }

@@ -7,12 +7,7 @@ public static class HitSparkEffectSpawner
 {
     private static PackedScene? _scene;
 
-    public static void Spawn(Node caller, Vector3 position)
-    {
-        _scene ??= GD.Load<PackedScene>("res://scenes/hit_spark_effect.tscn");
-
-        var effect = _scene.Instantiate<ShardBurstEffect>();
-        caller.GetTree().CurrentScene.AddChild(effect);
-        effect.GlobalPosition = position;
-    }
+    public static void Spawn(Node caller, Vector3 position) =>
+        EffectSpawnerHelper.SpawnAt<ShardBurstEffect>(caller, ref _scene,
+            "res://scenes/hit_spark_effect.tscn", position);
 }

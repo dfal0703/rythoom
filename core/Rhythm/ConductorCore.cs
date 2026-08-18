@@ -49,7 +49,4 @@ public sealed class ConductorCore
         double beatPos = GetBeatPosition(songPositionSeconds);
         return beatPos - Math.Floor(beatPos);
     }
-
-    /// <summary>두 원소를 동시 장착했을 때의 실효 BPM (기획서: "두 원소의 평균").</summary>
-    public static double AverageBpm(double bpmA, double bpmB) => (bpmA + bpmB) / 2.0;
 }

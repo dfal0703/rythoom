@@ -21,19 +21,8 @@ public sealed class SkillCaster
     private readonly GameManager _gameManager;
     private readonly Conductor _conductor;
     private readonly PackedScene _projectileScene;
-    private readonly PackedScene _fireTornadoScene;
-    private readonly PackedScene _fireAuraScene;
-    private readonly PackedScene _fireLaserScene;
     private readonly PackedScene _shotgunMineScene;
     private readonly float _muzzleOffset;
-    private readonly float _fireTornadoMaxRange;
-
-    /// <summary>몸(FpsController)이 아니라 카메라의 자식으로 붙이는 레이저의 시작점 —
-    /// 카메라 정중앙 축에서 살짝 비켜서(HandOrbs의 오른손 구체와 같은 자리, 총기
-    /// 뷰모델처럼) 둔다. 위치·방향이 카메라와 정확히 일치하면(Vector3.Zero) 고개를
-    /// 돌려도 화면상 위치가 안 변해서 화면에 붙은 스티커처럼 보이는 문제가 있었다 —
-    /// 살짝 비켜두면 조준점(화면 중앙)으로 수렴하는 대각선으로 보여서 원근감이 생긴다.</summary>
-    private static readonly Vector3 LaserMuzzleOffset = new(0.3f, -0.25f, 0f);
 
     /// <summary>산탄총 콤보 스킬 "산탄 강화"(shotgun_boost, 2026-08-14 사용자 요청) —
     /// 재발동마다 단계가 1→2→3으로 오르고 지속시간이 7초(2026-08-14 재수정:
@@ -51,14 +40,6 @@ public sealed class SkillCaster
     private const double ShotgunBoostDurationSeconds = 7.0;
     private readonly BuffTracker _buffs = new();
 
-    /// <summary>"지뢰탄" 콤보(shotgun_mine, 2026-08-14)로 충전된 한 발의 스프레드/
-    /// 펠릿 수 배율 — 일반탄 대비 스프레드 5.5배(2026-08-18 재수정: "지뢰탄의
-    /// 탄퍼짐 조금만 늘려줘" — 이전 5배에서 소폭 상향), 펠릿 수 3배(2026-08-14
-    /// 재수정, 사용자 지정 — 이전 3배/2배에서 상향). 펠릿 수는 FireShotgun이
-    /// 넘겨준 pelletCount(기본 공격이면 weapon.PelletCount, 차지 공격이면 이미
-    /// ChargePelletCountMultiplier가 곱해진 값) 위에 곱해지므로, 차지로 쏜
-    /// 지뢰탄은 차지 보너스와 지뢰 보너스가 함께 반영된다(2026-08-14 사용자
-    /// 요청: "충전된 지뢰탄도 차지에 의한 영향을 받아야 해").</summary>
     /// <summary>2026-08-18 사용자 요청: "탄 발사시 조금의 화면 흔들림을 넣어줘.
     /// (산탄총에만 적용)" → 재수정: "카메라 흔들림이 전혀 안느껴져. 다시" — 처음
     /// 값(0.25)은 FpsController.Shake의 감쇠 구조(트라우마 제곱)와 겹쳐 사실상
@@ -69,6 +50,14 @@ public sealed class SkillCaster
     private const float ShotgunFireShakeTrauma = 0.8f;
 
     private const string ShotgunMineId = "shotgun_mine";
+    /// <summary>"지뢰탄" 콤보(shotgun_mine, 2026-08-14)로 충전된 한 발의 스프레드/
+    /// 펠릿 수 배율 — 일반탄 대비 스프레드 5.5배(2026-08-18 재수정: "지뢰탄의
+    /// 탄퍼짐 조금만 늘려줘" — 이전 5배에서 소폭 상향), 펠릿 수 3배(2026-08-14
+    /// 재수정, 사용자 지정 — 이전 3배/2배에서 상향). 펠릿 수는 FireShotgun이
+    /// 넘겨준 pelletCount(기본 공격이면 weapon.PelletCount, 차지 공격이면 이미
+    /// ChargePelletCountMultiplier가 곱해진 값) 위에 곱해지므로, 차지로 쏜
+    /// 지뢰탄은 차지 보너스와 지뢰 보너스가 함께 반영된다(2026-08-14 사용자
+    /// 요청: "충전된 지뢰탄도 차지에 의한 영향을 받아야 해").</summary>
     private const double ShotgunMineSpreadMultiplier = 5.5;
     private const double ShotgunMinePelletCountMultiplier = 3.0;
     /// <summary>지뢰 하나가 실제로 터질 때의 데미지 배율(2026-08-14 사용자 요청:
@@ -157,19 +146,14 @@ public sealed class SkillCaster
     private bool _shotgunMineCharged;
 
     public SkillCaster(FpsController controller, GameManager gameManager, Conductor conductor,
-        PackedScene projectileScene, PackedScene fireTornadoScene, PackedScene fireAuraScene, PackedScene fireLaserScene,
-        PackedScene shotgunMineScene, float muzzleOffset, float fireTornadoMaxRange)
+        PackedScene projectileScene, PackedScene shotgunMineScene, float muzzleOffset)
     {
         _controller = controller;
         _gameManager = gameManager;
         _conductor = conductor;
         _projectileScene = projectileScene;
-        _fireTornadoScene = fireTornadoScene;
-        _fireAuraScene = fireAuraScene;
-        _fireLaserScene = fireLaserScene;
         _shotgunMineScene = shotgunMineScene;
         _muzzleOffset = muzzleOffset;
-        _fireTornadoMaxRange = fireTornadoMaxRange;
 
         _shotgunAmmo = _gameManager.TryGetWeapon("shotgun", out WeaponDefinition shotgunDef)
             ? new AmmoMagazine(shotgunDef.MaxAmmo, shotgunDef.ReloadSeconds)
@@ -425,15 +409,6 @@ public sealed class SkillCaster
     {
         switch (skillId)
         {
-            case "fire_tornado":
-                SpawnFireTornado();
-                break;
-            case "fire_aura":
-                SpawnFireAura();
-                break;
-            case "fire_laser":
-                SpawnFireLaser();
-                break;
             case ShotgunBoostId:
                 ActivateShotgunBoost();
                 break;
@@ -552,73 +527,4 @@ public sealed class SkillCaster
         }
     }
 
-    /// <summary>조준선이 바닥과 맞닿는 지점을 레이캐스트로 찾아 그 자리에
-    /// FireTornado를 스폰한다. 바닥을 못 찾으면(허공을 조준 중) 정면 5m 지점에
-    /// 대신 스폰 — 스킬 자체가 취소되지 않도록 하는 폴백.</summary>
-    private void SpawnFireTornado()
-    {
-        if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
-            return;
-
-        var camera = _controller.Camera;
-        Vector3 origin = camera.GlobalPosition;
-        Vector3 direction = -camera.GlobalTransform.Basis.Z;
-
-        var spaceState = _controller.GetWorld3D().DirectSpaceState;
-        var query = PhysicsRayQueryParameters3D.Create(origin, origin + direction * _fireTornadoMaxRange);
-        query.Exclude = new Godot.Collections.Array<Rid> { _controller.GetRid() };
-        var hit = spaceState.IntersectRay(query);
-
-        Vector3 spawnPosition = hit.Count > 0
-            ? hit["position"].AsVector3()
-            : origin + direction * 5f;
-
-        double tickDamage = DamageCalculator.DualElementDamage(fire, wind);
-
-        var tornado = _fireTornadoScene.Instantiate<FireTornado>();
-        tornado.Configure(tickDamage, "fire");
-        _controller.GetTree().CurrentScene.AddChild(tornado);
-        tornado.GlobalPosition = spawnPosition;
-
-        GD.Print("[SkillCaster] 화염 토네이도 발동!");
-    }
-
-    /// <summary>플레이어 몸에 직접 자식으로 붙여서 스폰 — 씬 트리를 통해 이동을
-    /// 그대로 따라가므로 매 프레임 위치를 갱신해줄 필요가 없다.</summary>
-    private void SpawnFireAura()
-    {
-        if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
-            return;
-
-        double tickDamage = DamageCalculator.DualElementDamage(fire, wind);
-
-        var aura = _fireAuraScene.Instantiate<FireAura>();
-        aura.Configure(tickDamage, "fire");
-        _controller.AddChild(aura);
-        aura.Position = Vector3.Zero;
-
-        GD.Print("[SkillCaster] 불꽃 오라 발동!");
-    }
-
-    /// <summary>몸(FpsController)이 아니라 카메라의 자식으로 붙인다 — 몸 회전은
-    /// 마우스 좌우(Y축)만 따라가지만, 카메라는 상하 회전(피치)까지 갖고 있어서
-    /// (FpsController.Camera.RotateX) 이렇게 붙여야 레이저가 조준선(크로스헤어)을
-    /// 그대로 따라 자유롭게(좌우뿐 아니라 위아래로도) 움직인다. 씬 트리를 통해
-    /// 위치/회전을 전부 상속받으므로 별도 자전 로직은 여전히 필요 없다 — 시전 후
-    /// 조준을 돌리면 정면(-Z) 방향으로 긴 막대가 그 방향을 그대로 따라 휩쓴다
-    /// (fire_laser.tscn 참고, 끝단에 사거리를 보여주는 마커가 달려 있다).</summary>
-    private void SpawnFireLaser()
-    {
-        if (!_gameManager.TryGetElement("fire", out var fire) || !_gameManager.TryGetElement("wind", out var wind))
-            return;
-
-        double tickDamage = DamageCalculator.DualElementDamage(fire, wind);
-
-        var laser = _fireLaserScene.Instantiate<FireLaser>();
-        laser.Configure(tickDamage, "fire");
-        _controller.Camera.AddChild(laser);
-        laser.Position = LaserMuzzleOffset;
-
-        GD.Print("[SkillCaster] 불 레이저 발동!");
-    }
 }

@@ -13,14 +13,9 @@ public static class DamageNumberSpawner
 
     public static void Spawn(Node caller, Vector3 position, double amount, string elementId)
     {
-        _scene ??= GD.Load<PackedScene>("res://scenes/damage_number.tscn");
-
-        var number = _scene.Instantiate<DamageNumber>();
-        number.Configure(amount, elementId);
-        // GlobalPosition은 트리에 들어간 뒤에 설정 — SkillCaster.FireShotgunPellets와 동일한
-        // 이유(트리 밖 노드에 GlobalPosition을 쓰면 조용히 무시되고 (0,0,0)에 생성됨).
-        caller.GetTree().CurrentScene.AddChild(number);
-        number.GlobalPosition = position + new Vector3(
+        Vector3 jitteredPosition = position + new Vector3(
             (GD.Randf() - 0.5f) * 0.3f, 0f, (GD.Randf() - 0.5f) * 0.3f);
+        EffectSpawnerHelper.SpawnAt<DamageNumber>(caller, ref _scene,
+            "res://scenes/damage_number.tscn", jitteredPosition, n => n.Configure(amount, elementId));
     }
 }

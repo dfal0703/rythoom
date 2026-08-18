@@ -42,12 +42,12 @@ script = ExtResource("7")
 [node name="EnemySpawner" type="Node3D" parent="ProceduralArena"]
 script = ExtResource("4")
 EnemyScene = ExtResource("5")
-EnemyDefinition = ExtResource("6")
+EnemyResourceOverride = ExtResource("6")
 
 [node name="LegionEnemySpawner" type="Node3D" parent="ProceduralArena"]
 script = ExtResource("4")
 EnemyScene = ExtResource("5")
-EnemyDefinition = ExtResource("8")
+EnemyResourceOverride = ExtResource("8")
 SpawnIntervalSeconds = 1.2
 StartActive = false
 

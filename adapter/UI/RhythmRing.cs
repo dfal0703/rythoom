@@ -77,6 +77,17 @@ public partial class RhythmRing : Control
     [Export] public float GlowMinAlpha = 0.15f;
     [Export] public float GlowMaxAlpha = 0.55f;
 
+    /// <summary>2026-08-18 사용자 요청: "롱노트 차지 중에 하얀색 반짝임 같이
+    /// 추가해줘. 은은하게" — 위 원소색 빛 번짐과 별개로, 흰색 얇은 선을 트레일
+    /// 중심에 한 겹 더 올려서 은은한 하이라이트를 준다. 원소색 번짐과 다른
+    /// 속도/위상으로 맥동시켜(GlowPulseHz와 안 겹치게) 서로 살짝 어긋나며
+    /// 반짝이게 했다 — 알파 상한을 낮게 잡아(ShimmerMaxAlpha) "은은하게"를
+    /// 지킨다.</summary>
+    [Export] public Color ShimmerColor = Colors.White;
+    [Export] public float ShimmerPulseHz = 0.9f;
+    [Export] public float ShimmerMinAlpha = 0.05f;
+    [Export] public float ShimmerMaxAlpha = 0.3f;
+
     /// <summary>2026-08-18 사용자 요청: "정확도 판정에 가까운 클릭시 한번 잔상이
     /// 번쩍이는 듯한 이펙트 넣어줘" → "단일 클릭도 잔상 번쩍임 생기게 해줘. great도
     /// 생기게 해주되, perfect 에는 반짝이는 마름모 모양 초록 이펙트가 같이 뜨게."
@@ -236,7 +247,8 @@ public partial class RhythmRing : Control
     /// 한눈에 보여준다. _trail의 점 잔상과 달리 매 프레임 지금 위치까지 다시 그림.
     /// glow=true면(지금 차지 중인 것만) 선 위에 더 굵고 옅은 색을 겹쳐 그려 빛
     /// 번짐을 흉내내고, 그 알파를 부드러운 사인파로 맥동시켜 "은은하게 빛나며
-    /// 차지하는" 느낌을 낸다 — 위치는 흔들지 않는다.</summary>
+    /// 차지하는" 느낌을 낸다 — 위치는 흔들지 않는다. 그 위에 흰색 하이라이트를
+    /// 한 겹 더(다른 속도로 맥동) 얹어 은은한 반짝임을 더한다.</summary>
     private void DrawHoldTrail(Vector2[] corners, float fromLabel, float toLabel, Color color, bool glow = false)
     {
         float from = Mathf.PosMod(fromLabel, corners.Length);
@@ -245,11 +257,15 @@ public partial class RhythmRing : Control
         const int steps = 24;
         float width = TrailRadius * 1.5f;
         Color glowColor = default;
+        Color shimmerColor = default;
         if (glow)
         {
             double now = Time.GetTicksMsec() / 1000.0;
             float pulse = 0.5f + 0.5f * Mathf.Sin((float)now * GlowPulseHz * Mathf.Tau);
             glowColor = color with { A = Mathf.Lerp(GlowMinAlpha, GlowMaxAlpha, pulse) };
+
+            float shimmerPulse = 0.5f + 0.5f * Mathf.Sin((float)now * ShimmerPulseHz * Mathf.Tau + 1.7f);
+            shimmerColor = ShimmerColor with { A = Mathf.Lerp(ShimmerMinAlpha, ShimmerMaxAlpha, shimmerPulse) };
         }
 
         Vector2 prev = PositionOnPerimeter(corners, from);
@@ -259,6 +275,8 @@ public partial class RhythmRing : Control
             if (glow)
                 DrawLine(prev, point, glowColor, width + GlowWidth);
             DrawLine(prev, point, color, width);
+            if (glow)
+                DrawLine(prev, point, shimmerColor, width * 0.55f);
             prev = point;
         }
     }

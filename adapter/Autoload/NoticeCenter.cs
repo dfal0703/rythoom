@@ -24,13 +24,20 @@ namespace Rythoom.Adapter.Autoload;
 /// 방식이라 별도 정렬/재배치 로직이 필요 없다).
 ///
 /// 실제 사용 예(2026-08-18) — GameManager.RegisterNormalMonsterKill(퀘스트 완료)과
-/// GameManager.OnLegionCountdownElapsed(재앙의 군단 소환) 참고. 앞으로 새 퀘스트/
+/// GameManager.ActivateLegion(재앙의 군단 소환) 참고. 앞으로 새 퀘스트/
 /// 이벤트가 생기면 그 조건을 감지하는 자리에서 바로 Push를 부르면 된다 — GD.Print를
 /// 아무데서나 부르는 것과 같은 감각으로 쓰도록 의도한 설계.
 /// </summary>
 public partial class NoticeCenter : CanvasLayer
 {
-    private readonly record struct Notice(string Text, Color AccentColor, double DurationSeconds, double ExpiresAtMs);
+    /// <summary>2026-08-18 재수정: "일시정지는 모든 시간의 흐름이 멈추어야 해"
+    /// (리팩토링 지시 중 하나) — 예전엔 ExpiresAtMs(Time.GetTicksMsec() 기준 절대
+    /// 만료 시각)였는데, 이 값은 일시정지와 무관하게 계속 흐르는 실제 벽시계라
+    /// 일시정지 메뉴를 오래 띄워두면 그동안 알림이 눈에 안 보이는 채로 만료돼
+    /// 버렸다(닫자마자 원래 남았어야 할 표시 시간 없이 바로 사라짐). RemainingSeconds로
+    /// 바꿔서 _Process(delta)로 직접 깎는다 — NoticeCenter가 Pausable(기본값)이라
+    /// 일시정지 중엔 _Process 자체가 안 불려 저절로 멈춘다.</summary>
+    private readonly record struct Notice(string Text, Color AccentColor, double DurationSeconds, double RemainingSeconds);
 
     /// <summary>카테고리 구분 없이 쓰는 기본색 — 일반 정보성 알림.</summary>
     public static readonly Color InfoColor = new(0.85f, 0.85f, 0.9f, 1f);
@@ -64,8 +71,7 @@ public partial class NoticeCenter : CanvasLayer
     public void Push(string text, Color? accentColor = null, double? durationSeconds = null)
     {
         double duration = durationSeconds ?? DefaultDurationSeconds;
-        double expiresAt = Time.GetTicksMsec() + duration * 1000.0;
-        _notices.Add(new Notice(text, accentColor ?? InfoColor, duration, expiresAt));
+        _notices.Add(new Notice(text, accentColor ?? InfoColor, duration, duration));
         _canvas.QueueRedraw();
     }
 
@@ -84,21 +90,22 @@ public partial class NoticeCenter : CanvasLayer
         if (_notices.Count == 0)
             return;
 
-        double now = Time.GetTicksMsec();
-        _notices.RemoveAll(n => n.ExpiresAtMs <= now);
+        for (int i = 0; i < _notices.Count; i++)
+            _notices[i] = _notices[i] with { RemainingSeconds = _notices[i].RemainingSeconds - delta };
+
+        _notices.RemoveAll(n => n.RemainingSeconds <= 0.0);
         _canvas.QueueRedraw();
     }
 
     private void OnCanvasDraw()
     {
-        double now = Time.GetTicksMsec();
         float x = (_canvas.Size.X - BoxWidth) / 2f;
         float y = TopMargin;
         Font font = ThemeDB.FallbackFont;
 
         foreach (var notice in _notices)
         {
-            double remaining = (notice.ExpiresAtMs - now) / 1000.0;
+            double remaining = notice.RemainingSeconds;
             double elapsed = notice.DurationSeconds - remaining;
             float alpha = ComputeAlpha(elapsed, remaining);
 
