@@ -46,15 +46,22 @@ public partial class NoticeCenter : CanvasLayer
     /// <summary>위험/경고성(재앙의 군단 소환 등) — 붉은 계열.</summary>
     public static readonly Color WarningColor = new(0.95f, 0.35f, 0.3f, 1f);
 
-    [Export] public double DefaultDurationSeconds = 4.0;
+    /// <summary>2026-08-18 재수정: "게임에 집중하느라 잘 안보이니 더 강조시켜줘" —
+    /// 4초는 전투 중 화면 하단/중앙에 시선이 쏠려 있으면 놓치기 쉬웠다. 박스
+    /// 크기/글자 크기를 키우고 테두리 전체를 강조색으로 둘러서(예전엔 왼쪽
+    /// 세로줄만) 눈에 더 잘 띄게 하는 김에 표시 시간도 같이 늘렸다.</summary>
+    [Export] public double DefaultDurationSeconds = 5.5;
     [Export] public double FadeSeconds = 0.4;
     [Export] public float TopMargin = 24f;
-    [Export] public float BoxWidth = 360f;
-    [Export] public float BoxHeight = 44f;
-    [Export] public float BoxGap = 8f;
-    [Export] public float AccentBarWidth = 4f;
-    [Export] public int FontSize = 16;
-    [Export] public Color BoxBackgroundColor = new(0.05f, 0.05f, 0.07f, 0.85f);
+    [Export] public float BoxWidth = 420f;
+    [Export] public float BoxHeight = 56f;
+    [Export] public float BoxGap = 10f;
+    [Export] public float AccentBarWidth = 6f;
+    /// <summary>왼쪽 세로줄과 별개로 박스 테두리 전체를 감싸는 강조선 두께 — 배경만
+    /// 있을 때보다 윤곽이 또렷해져서 전투 중에도 알림이 있다는 걸 놓치기 어렵다.</summary>
+    [Export] public float BorderWidth = 2f;
+    [Export] public int FontSize = 19;
+    [Export] public Color BoxBackgroundColor = new(0.04f, 0.04f, 0.06f, 0.92f);
     [Export] public Color TextColor = Colors.White;
 
     private readonly List<Notice> _notices = new();
@@ -111,6 +118,7 @@ public partial class NoticeCenter : CanvasLayer
 
             var rect = new Rect2(new Vector2(x, y), new Vector2(BoxWidth, BoxHeight));
             _canvas.DrawRect(rect, BoxBackgroundColor with { A = BoxBackgroundColor.A * alpha }, true);
+            _canvas.DrawRect(rect, notice.AccentColor with { A = alpha }, false, BorderWidth);
             _canvas.DrawRect(new Rect2(rect.Position, new Vector2(AccentBarWidth, BoxHeight)), notice.AccentColor with { A = alpha }, true);
 
             Vector2 textSize = font.GetStringSize(notice.Text, HorizontalAlignment.Left, -1f, FontSize);

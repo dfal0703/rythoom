@@ -8,12 +8,13 @@ size = Vector3(0.8, 1.0, 0.8)
 [sub_resource type="SphereMesh" id="SphereMesh_Aura"]
 radius = 0.65
 height = 1.3
+radial_segments = 16
+rings = 8
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_Aura"]
 transparency = 1
 shading_mode = 0
 albedo_color = Color(0.02, 0.02, 0.03, 0.35)
-cull_mode = 2
 
 [node name="Enemy" type="CharacterBody3D"]
 script = ExtResource("1")

@@ -39,6 +39,23 @@ public partial class EnemySpawner : Node3D
     /// false로 둬서 3분 뒤에 합류하도록 한다(battlemap1.tscn "LegionEnemySpawner").</summary>
     [Export] public bool StartActive = true;
 
+    /// <summary>살아있는 "monster" 그룹 전체 개수가 이 값 이상이면 스폰을 건너뛴다
+    /// (2026-08-18 사용자 요청: "재앙의 군단 소환되고 시간 조금 지나면 몹 엄청
+    /// 많아져서 렉 심해지거든? 개선방안 생각해줘") — 예전엔 두 스포너(기존 3초
+    /// 간격 + 재앙의 군단용 1.2초 간격) 다 상한 없이 무한정 스폰을 계속해서, 판이
+    /// 오래 지속될수록 몬스터 수가 끝없이 누적되며 몬스터 수에 비례해 스케일하는
+    /// 여러 로직(오르기 레이캐스트, AI 등)이 같이 느려졌다. "monster" 그룹은 어느
+    /// 스포너가 낳았든 전부 공유하므로(Enemy._Ready의 AddToGroup), 두 스포너가 이
+    /// 상한 하나를 같이 지킨다 — 상한에 걸리면 그냥 이번 타이밍만 건너뛰고, 다음
+    /// 스폰 시도 때 다시 확인한다(몬스터가 죽어서 여유가 생기면 자동으로 재개).
+    /// 스폰 위치/빈도/판정 등 기존 동작 자체는 상한 아래에서 전혀 안 바뀐다.
+    /// 2026-08-18 재수정: "최대 몬스터 100으로 늘리되, 이건 원시적인 해결 방법이니
+    /// 근본적 원인을 감소시킬 방법도 찾아봐" — 60→100으로 올리고, 렉의 실제 원인
+    /// 중 하나로 확인된 "재앙의 군단" 전용 오라(반투명 구체, 양면 렌더링)의 렌더링
+    /// 비용을 Enemy.SetupAura에서 별도로 낮췄다(scenes/enemy.tscn 참고) — 몬스터
+    /// 수 자체를 줄이는 이 상한과는 별개의 원인이라 각각 손봄.</summary>
+    [Export] public int MaxActiveMonsters = 100;
+
     private const int MaxSpawnPositionAttempts = 8;
 
     private PackedScene _enemyScene = null!;
@@ -92,6 +109,10 @@ public partial class EnemySpawner : Node3D
             return;
 
         _timer = SpawnIntervalSeconds;
+
+        if (GetTree().GetNodesInGroup("monster").Count >= MaxActiveMonsters)
+            return; // 상한 도달 — 이번 타이밍은 건너뛰고 다음 간격에 다시 확인.
+
         SpawnEnemy();
     }
 

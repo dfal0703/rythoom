@@ -75,6 +75,17 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
     }
 
     [Export] public NodePath IconPath = "Icon";
+    /// <summary>아이콘이 카메라를 향해 회전하는 최대 속도(도/초) — 2026-08-18 사용자
+    /// 요청: "빌보드 형식의 오브젝트들 y축 피벗 전환에 제한 수치 두기(더 자연스럽게
+    /// 되기 용도)" — 유닛(Enemy) 얘기였다고 재확인. 네이티브 Enabled 빌보드(카메라가
+    /// 움직이면 셰이더가 매 프레임 즉시 정확한 각도로 맞춤) 대신 Billboard를
+    /// Disabled로 두고 SetupIcon 이후 매 물리 프레임 SpriteBillboard.
+    /// RotateTowardCamera로 이 속도 상한을 걸며 직접 갱신한다 — 카메라가 몬스터
+    /// 옆을 스치듯 지나가도 살짝 뒤처지며 부드럽게 따라온다. Y축(좌우)만이 아니라
+    /// 상하 기울임까지 같이 제한한다 — Y축만 돌리고 상하를 아예 안 건드리면 카메라
+    /// 높이가 다를 때 스프라이트가 찌그러져 "누워있는 것처럼" 보이는 문제가
+    /// 있었다(재수정 이력, SpriteBillboard.RotateTowardCamera 참고).</summary>
+    [Export] public float IconBillboardMaxDegreesPerSecond = 240f;
     [Export] public float SquashDuration = 0.06f;
     [Export] public float RecoverDuration = 0.24f;
 
@@ -99,7 +110,14 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
     /// 몬스터는 이 노드가 항상 숨겨진 채로 남아 있다. 별도 파티클/텍스처 없이
     /// enemy.tscn의 반투명 검은 구체 하나를 스케일/알파로 숨쉬듯 부풀렸다 줄이는
     /// 방식(BlackAltar.OnBossAltarReady의 사인파 펄스와 같은 기법)으로 "발산되는"
-    /// 느낌을 낸다.</summary>
+    /// 느낌을 낸다.
+    ///
+    /// 성능 수정(2026-08-18, "재앙의 군단 소환되고 시간 지나면 렉 심해짐" 근본 원인
+    /// 중 하나): enemy.tscn의 오라 SphereMesh가 cull_mode=Disabled(양면 렌더링)라
+    /// 반투명 구체 하나당 프래그먼트 셰이딩이 2배였다 — 재앙의 군단 여러 마리가
+    /// 겹치면 그만큼 오버드로우가 누적됨. 기본값(Back, 단면)으로 되돌리고 구체
+    /// 세그먼트(radial_segments/rings)도 32/16 → 16/8로 낮췄다 — 흐릿한 반투명
+    /// 오라라 이 정도 디테일 차이는 시각적으로 거의 안 보인다.</summary>
     [Export] public NodePath AuraPath = "Aura";
     [Export] public float AuraPulseHz = 0.6f;
     [Export] public float AuraBaseScale = 1.0f;
@@ -196,9 +214,22 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
     /// 원래 추격으로 복귀한다(별도 해제 호출 불필요).</summary>
     [Export] public float PullDuration = 0.5f;
 
+    /// <summary>Pull이 걸리는 순간부터 이 시간(초) 동안 TakeDamage를 전부 무시한다
+    /// (2026-08-18 사용자 요청: "충격탄 스킬에 무적시간 1초정도 넣어줘. 몹
+    /// 끌어당겨질때 다 맞아버려") — 끌려오는 동안 여러 몬스터가 한 지점(플레이어
+    /// 앞)에 뭉치는데, 그 상태로 계속 쏘면 산탄 펠릿 하나하나가 각자 명중 판정을
+    /// 받아 순식간에 과다 피해를 입는다. PullDuration(0.5초)보다 살짝 길게 잡아서
+    /// 끌려오는 내내 + 도착 직후 잠깐까지 보호한다. 최초 충격파 데미지(SkillCaster.
+    /// ApplyShockwavePull)는 Pull 호출보다 먼저 적용되므로 이 무적과 무관하게
+    /// 정상적으로 들어간다.</summary>
+    [Export] public float PullInvincibilitySeconds = 1f;
+
     private float _pullTimer;
     private Vector3 _pullTarget;
     private float _pullSpeed;
+    private float _pullInvincibleTimer;
+
+    private Sprite3D? _icon;
 
     private HitSquashEffect _hitSquash = null!;
     private EnemyDefinition _definition = new("enemy", "Enemy", 30.0, 2.0, 5.0, false);
@@ -264,7 +295,11 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
     {
         if (!HasNode(IconPath) || GetNode(IconPath) is not Sprite3D icon)
             return;
-        SpriteBillboard.ApplyTo(icon, _definition.DarkVariant ? LegionGoblinTexture : GoblinTexture);
+        // Billboard는 Disabled로 두고 _PhysicsProcess에서 직접 회전 속도를 제한하며
+        // 갱신한다(IconBillboardMaxDegreesPerSecond 참고).
+        SpriteBillboard.ApplyTo(icon, _definition.DarkVariant ? LegionGoblinTexture : GoblinTexture,
+            billboard: BaseMaterial3D.BillboardModeEnum.Disabled);
+        _icon = icon;
     }
 
     private void SetupAura()
@@ -286,12 +321,23 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
         _pullTimer = PullDuration;
         _pullTarget = towardPosition;
         _pullSpeed = speed;
+        _pullInvincibleTimer = PullInvincibilitySeconds;
     }
 
     public override void _PhysicsProcess(double delta)
     {
+        // 사망(_dead) 이후에도 계속 갱신 — 예전 네이티브 빌보드 셰이더는 스크립트
+        // 진행 여부와 무관하게 매 프레임 카메라를 따라 재계산됐으므로(사망 연출
+        // 중에도 계속 정면을 향함), 그 느낌을 그대로 유지하려면 아래 이동/AI 로직의
+        // _dead 조기 반환보다 먼저 실행해야 한다.
+        if (_icon is not null && GetViewport().GetCamera3D() is { } camera)
+            SpriteBillboard.RotateTowardCamera(_icon, camera, IconBillboardMaxDegreesPerSecond, (float)delta);
+
         if (_dead || _target is null)
             return;
+
+        if (_pullInvincibleTimer > 0f)
+            _pullInvincibleTimer -= (float)delta;
 
         Vector3 velocity = Velocity;
         velocity.Y = Mathf.Max(velocity.Y - Gravity * (float)delta, -TerminalFallSpeed);
@@ -453,7 +499,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
     public void TakeDamage(double amount, string elementId)
     {
-        if (_dead)
+        if (_dead || _pullInvincibleTimer > 0f)
             return;
 
         _health -= amount;

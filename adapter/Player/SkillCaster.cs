@@ -25,8 +25,9 @@ public sealed class SkillCaster
     private readonly float _muzzleOffset;
 
     /// <summary>산탄총 콤보 스킬 "산탄 강화"(shotgun_boost, 2026-08-14 사용자 요청) —
-    /// 재발동마다 단계가 1→2→3으로 오르고 지속시간이 7초(2026-08-14 재수정:
-    /// 6→7초)로 갱신되는 중첩형 버프. 실제 데미지 배율은 Core.Combat.
+    /// 재발동마다 단계가 1→2→3으로 오르고 지속시간이 9초(2026-08-14 재수정: 6→7초,
+    /// 2026-08-18 재수정: "산탄 강화스킬 지속시간 2초 더 증가. 너무 짧음" →
+    /// 7→9초)로 갱신되는 중첩형 버프. 실제 데미지 배율은 Core.Combat.
     /// DamageCalculator.ShotgunBoostMultiplier가 갖고 있고, 여기서는 "지금 몇
     /// 단계인지"만 추적한다(ActivateShotgunBoost/ShotgunBoostTier). 버프 바 아이콘
     /// 문구는 "1강"/"2강"/"3강"(2026-08-14 재수정: "S1" 형식에서 변경).
@@ -37,7 +38,7 @@ public sealed class SkillCaster
     /// 슬롯이 하나 더 늘어난다.</summary>
     private const string ShotgunBoostId = "shotgun_boost";
     private const int ShotgunBoostMaxTier = 3;
-    private const double ShotgunBoostDurationSeconds = 7.0;
+    private const double ShotgunBoostDurationSeconds = 9.0;
     private readonly BuffTracker _buffs = new();
 
     /// <summary>2026-08-18 사용자 요청: "탄 발사시 조금의 화면 흔들림을 넣어줘.

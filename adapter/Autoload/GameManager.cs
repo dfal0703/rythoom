@@ -126,8 +126,15 @@ public partial class GameManager : Node
     // 60초로 조정.
     public const double LegionCountdownSeconds = 60.0;
 
+    /// <summary>재앙의 군단 소환까지 이 시간(초) 이하로 남으면 미리 notice로 한 번
+    /// 알린다(2026-08-18 사용자 요청: "재앙의 군단 시간 5초 남으면, 잠시후 재앙의
+    /// 군단이 소환됩니다. 라고 notice 띄워줘") — ActivateLegion의 "소환되었습니다"
+    /// notice와는 별개로, 그 직전에 미리 대비할 시간을 준다.</summary>
+    public const double LegionWarningThresholdSeconds = 5.0;
+
     public bool LegionActive { get; private set; }
     private double _legionElapsedSeconds;
+    private bool _legionWarningPushed;
 
     /// <summary>목표 달성 순간부터 BossPromptDelaySeconds가 지나면 BossAltarReady를
     /// true로 바꾸고 신호를 보낸다 — 위 재앙의 군단 타이머와 같은 이유로 CreateTimer
@@ -158,6 +165,13 @@ public partial class GameManager : Node
         if (!LegionActive)
         {
             _legionElapsedSeconds += delta;
+
+            if (!_legionWarningPushed && LegionRemainingSeconds <= LegionWarningThresholdSeconds)
+            {
+                _legionWarningPushed = true;
+                GetNode<NoticeCenter>("/root/NoticeCenter").Push("잠시후 재앙의 군단이 소환됩니다.", NoticeCenter.WarningColor);
+            }
+
             if (_legionElapsedSeconds >= LegionCountdownSeconds)
                 ActivateLegion();
         }
@@ -199,6 +213,7 @@ public partial class GameManager : Node
         BossAltarReady = false;
         LegionActive = false;
         _legionElapsedSeconds = 0.0;
+        _legionWarningPushed = false;
         _bossPromptPending = false;
         _bossPromptElapsedSeconds = 0.0;
         TotalKillCount = 0;

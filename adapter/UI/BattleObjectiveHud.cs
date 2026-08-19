@@ -36,14 +36,28 @@ namespace Rythoom.Adapter.UI;
 public partial class BattleObjectiveHud : Control
 {
     [Export] public float Margin = 16f;
-    [Export] public int TimerFontSize = 20;
-    [Export] public int ObjectiveFontSize = 16;
-    [Export] public float ObjectiveGap = 6f;
+    /// <summary>2026-08-18 재수정: "게임에 집중하느라 잘 안보이니 더 강조시켜줘" —
+    /// 글자 크기를 키우고(20→26/16→20) 배경을 안 두던 걸 NoticeCenter와 같은
+    /// 스타일의 반투명 패널로 감싸서, 3D 화면 위에 곧바로 텍스트만 있을 때보다
+    /// 배경(지형/하늘 등)에 묻히지 않게 했다.</summary>
+    [Export] public int TimerFontSize = 26;
+    [Export] public int ObjectiveFontSize = 20;
+    [Export] public float ObjectiveGap = 8f;
     [Export] public Color TimerColor = Colors.White;
     [Export] public Color ObjectiveColor = Colors.White;
     /// <summary>목표 문구의 현재 처치 수(예: "0"/20)만 노란색으로 표시(2026-08-18
     /// 사용자 요청: "0은 노란색으로 표시").</summary>
     [Export] public Color ObjectiveCountColor = new(1f, 0.85f, 0.25f, 1f);
+
+    [Export] public Color BackgroundColor = new(0.04f, 0.04f, 0.06f, 0.72f);
+    [Export] public float BackgroundPadding = 12f;
+
+    /// <summary>재앙의 군단 소환까지 이 시간(초) 이하로 남으면 타이머 숫자를
+    /// 강조색으로 바꿔서 임박했음을 알린다 — 소환 직후 몬스터가 몰려 렉이 심해질
+    /// 수 있으니(MaxActiveMonsters로 완화됨) 미리 대비할 시간을 준다는 의미도
+    /// 겸한다.</summary>
+    [Export] public double LowTimeWarningThresholdSeconds = 10.0;
+    [Export] public Color LowTimeWarningColor = new(0.95f, 0.35f, 0.3f, 1f);
 
     private const string LegionCountdownLabel = "재앙의 군단 소환까지";
     private const string LegionSummonedText = "재앙의 군단 소환됨";
@@ -81,16 +95,55 @@ public partial class BattleObjectiveHud : Control
             return; // 로비 등 배틀맵이 아닌 곳에서는 아예 그리지 않는다.
 
         Font font = ThemeDB.FallbackFont;
+
+        bool legionActive = _gameManager.LegionActive;
+        double remaining = _gameManager.LegionRemainingSeconds;
+        bool lowTimeWarning = !legionActive && remaining <= LowTimeWarningThresholdSeconds;
+        Color timerValueColor = lowTimeWarning ? LowTimeWarningColor : TimerColor;
+
+        string countText = $"{_gameManager.NormalMonsterKillCount}";
+        string suffixText = $"/{GameManager.NormalMonsterKillTarget}";
+
+        // 배경 패널 크기를 실제로 그릴 내용에 맞춰 먼저 잰다 — 상태(재앙의 군단
+        // 활성/카운트다운, 보스 프롬프트/목표 문구)마다 줄 수와 폭이 달라서.
+        float contentWidth = 0f;
+        float contentHeight = 0f;
+        void Measure(string text, int fontSize)
+        {
+            Vector2 size = font.GetStringSize(text, HorizontalAlignment.Left, -1f, fontSize);
+            contentWidth = Mathf.Max(contentWidth, size.X);
+            contentHeight += size.Y;
+        }
+
+        if (legionActive)
+            Measure(LegionSummonedText, TimerFontSize);
+        else
+        {
+            Measure(LegionCountdownLabel, ObjectiveFontSize);
+            Measure(FormatTime(remaining), TimerFontSize);
+        }
+        contentHeight += ObjectiveGap;
+        if (_showBossPrompt)
+            Measure(BossPromptText, ObjectiveFontSize);
+        else
+            Measure(ObjectiveLabelPrefix + countText + suffixText, ObjectiveFontSize);
+
+        float bgLeft = Size.X - Margin - contentWidth - BackgroundPadding;
+        float bgTop = Margin - BackgroundPadding;
+        var bgRect = new Rect2(new Vector2(bgLeft, bgTop),
+            new Vector2(Size.X - Margin + BackgroundPadding - bgLeft, contentHeight + BackgroundPadding * 2f));
+        DrawRect(bgRect, BackgroundColor, true);
+
         float y = Margin;
 
-        if (_gameManager.LegionActive)
+        if (legionActive)
         {
             y = DrawRightAlignedLine(font, LegionSummonedText, TimerFontSize, y, TimerColor);
         }
         else
         {
             y = DrawRightAlignedLine(font, LegionCountdownLabel, ObjectiveFontSize, y, TimerColor);
-            y = DrawRightAlignedLine(font, FormatTime(_gameManager.LegionRemainingSeconds), TimerFontSize, y, TimerColor);
+            y = DrawRightAlignedLine(font, FormatTime(remaining), TimerFontSize, y, timerValueColor);
         }
 
         y += ObjectiveGap;
@@ -101,8 +154,6 @@ public partial class BattleObjectiveHud : Control
             return;
         }
 
-        string countText = $"{_gameManager.NormalMonsterKillCount}";
-        string suffixText = $"/{GameManager.NormalMonsterKillTarget}";
         Vector2 prefixSize = font.GetStringSize(ObjectiveLabelPrefix, HorizontalAlignment.Left, -1f, ObjectiveFontSize);
         Vector2 countSize = font.GetStringSize(countText, HorizontalAlignment.Left, -1f, ObjectiveFontSize);
         Vector2 suffixSize = font.GetStringSize(suffixText, HorizontalAlignment.Left, -1f, ObjectiveFontSize);

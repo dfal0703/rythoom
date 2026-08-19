@@ -13,6 +13,20 @@ namespace Rythoom.Adapter.Autoload;
 /// 미할당이거나(TODO) 루프 없이 끝나버리면 재생 위치가 멈춰서 리듬 전체가 같이
 /// 멈추는 문제가 있었다. 지금은 오디오를 리듬의 "동기화 기준"이 아니라 있으면 같이
 /// 트는 부가 효과로만 다룬다 — MusicPlayer가 없거나 곡이 없어도 리듬은 계속 돈다.
+///
+/// 버그 수정(2026-08-18, "여전히 일시정지 중에 버프 시간 흐른다" — 리팩토링 지시
+/// "일시정지는 모든 시간의 흐름이 멈추어야 해"가 놓친 마지막 시계): SongPositionSeconds =
+/// NowSeconds() - _startSeconds 공식은 Conductor가 Pausable(기본값)이라 일시정지 중엔
+/// _PhysicsProcess 자체가 안 불려서 "흐르는 것처럼 보이지"는 않지만, _startSeconds가
+/// 일시정지로 멈춰있던 실제 시간만큼 보정되지 않으므로 재개하는 순간 그 구간 전체가
+/// 한 번에 "훅" 앞으로 뛴다 — 결과적으로 화면엔 안 보여도 일시정지 시간만큼 그대로
+/// 소진된다. SongPositionSeconds를 쓰는 모든 것(BuffTracker의 모든 버프 지속시간,
+/// AmmoMagazine 산탄 재장전/과열, SkillCaster의 산탄 난사 자동발사 간격/차지 시간,
+/// Conductor 자신의 마디/박자 판정까지)이 전부 이 하나의 시계를 공유하므로 전부 같이
+/// 영향을 받았다. 델타 누적으로 바꾸면(GameManager/NoticeCenter처럼) 클래스 설명대로
+/// 드리프트가 다시 쌓이므로, 대신 ProcessMode=Always로 일시정지 중에도 계속 불리게
+/// 하고 "일시정지 시작 시각"을 기록해뒀다가 재개하는 순간 그동안 흐른 실제 시간만큼
+/// _startSeconds를 밀어서 SongPositionSeconds가 점프 없이 그대로 이어지게 한다.
 /// </summary>
 public partial class Conductor : Node
 {
@@ -35,12 +49,17 @@ public partial class Conductor : Node
     private double _lastMeasureLabel;
     private bool _isPlaying;
     private double _startSeconds;
+    private bool _wasPaused;
+    private double _pauseStartSeconds;
 
     public double SongPositionSeconds { get; private set; }
 
     public override void _Ready()
     {
         _core = new ConductorCore(Bpm);
+        // 일시정지 구간을 직접 감지해 _startSeconds를 보정해야 하므로, 일시정지
+        // 중에도 계속 불려야 한다(PauseMenu.cs와 같은 패턴).
+        ProcessMode = ProcessModeEnum.Always;
     }
 
     /// <summary>리듬 시작. 다른 BPM으로 바꾸려면 SetBpm을 먼저 호출. MusicPlayer가
@@ -79,6 +98,24 @@ public partial class Conductor : Node
 
     public override void _PhysicsProcess(double delta)
     {
+        // ProcessMode.Always라 일시정지 중에도 이 함수 자체는 계속 불린다 — 그래서
+        // 일시정지 시작 시각을 여기서 직접 기록해뒀다가, 재개하는 순간 그 구간만큼
+        // _startSeconds를 밀어서 SongPositionSeconds가 점프 없이 이어지게 한다.
+        if (GetTree().Paused)
+        {
+            if (!_wasPaused)
+            {
+                _pauseStartSeconds = NowSeconds();
+                _wasPaused = true;
+            }
+            return;
+        }
+        if (_wasPaused)
+        {
+            _startSeconds += NowSeconds() - _pauseStartSeconds;
+            _wasPaused = false;
+        }
+
         if (!_isPlaying)
             return;
 
