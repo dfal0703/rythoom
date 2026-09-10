@@ -6,30 +6,23 @@ namespace Rythoom.Adapter.Combat;
 
 /// <summary>
 /// 배틀맵의 검은색 제단 — 맵에서 가장 높은 지형에 소환된다(ProceduralArena.
-/// SpawnBlackAltar 참고, 2026-08-18 사용자 요청: "맵에서 가장 높은 지형에 검은색
-/// 제단이 소환되게 해줘"). "일반 몬스터 처치" 목표를 달성하면 우상단 목표 문구가
+/// SpawnBlackAltar). "일반 몬스터 처치" 목표를 달성하면 우상단 목표 문구가
 /// "검은색 제단에서 F키를 눌러 보스 소환"으로 바뀌는데(BattleObjectiveHud), 그
 /// 문구가 가리키는 실제 상호작용 지점이 이 제단이다.
 ///
-/// 2026-08-18 재수정("상호작용 키" 통일) — 예전엔 이 클래스가 직접 트리거 존
-/// (BodyEntered/Exited)과 F 입력(_UnhandledInput)을 들었는데, 이제 IInteractable을
-/// 구현하고 감지/입력은 PlayerInteraction(공용 로직, 로비 무기 제단·포탈과 공유)에
-/// 맡긴다. CanInteract는 GameManager.BossAltarReady를 그대로 읽는다 — "보스 제단
-/// 상호작용 목표가 생기기 전까지는 상호작용이 불가능해. 해당 목표가 생기면
-/// 활성화됨 으로 바뀌어"(사용자 요청)가 정확히 이 값과 같은 타이밍이라, 화면 문구
-/// 전환과 실제 상호작용 가능 여부가 항상 같이 바뀐다. StatusLabel도 같은 값을
-/// "활성화됨"/"비활성화됨" 문구로 보여준다(InteractionPrompt가 세 번째 줄로 그림).
+/// IInteractable을 구현하며 감지/입력은 PlayerInteraction(공용 로직, 로비 무기
+/// 제단·포탈과 공유)에 맡긴다. CanInteract는 GameManager.BossAltarReady를 그대로
+/// 읽어서, HUD 문구 전환과 실제 상호작용 가능 여부가 항상 같이 바뀐다. StatusLabel도
+/// 같은 값을 "활성화됨"/"비활성화됨" 문구로 보여준다(InteractionPrompt가 세 번째
+/// 줄로 그림).
 ///
-/// 목표가 전환되는 순간(GameManager.BossAltarObjectiveReady) 제단이 "활성화"되어
-/// 빛나기 시작한다(2026-08-18 사용자 요청: "목표 전환하고 제단 활성화된 경우에는,
-/// 제단에서 빛이나는 등 표시를 하자") — 받침대 재질에 보라색 발광(Emission)을 켜고,
-/// GlowLight(OmniLight3D)를 보이게 해서 주변 지형도 실제로 밝힌다. 둘 다 은은하게
-/// 숨쉬듯 밝기가 오르내린다(순수 사인파, AmmoHud의 깜빡임 장식과 같은 방식) —
-/// 활성화 전에는 완전히 꺼진 검은 돌덩이 그대로.
+/// GameManager.BossAltarObjectiveReady 발신 시 제단이 "활성화"되어 빛나기 시작한다 —
+/// 받침대 재질에 보라색 발광(Emission)을 켜고, GlowLight(OmniLight3D)를 보이게 해서
+/// 주변 지형도 실제로 밝힌다. 둘 다 순수 사인파로 은은하게 밝기가 오르내린다
+/// (AmmoHud의 깜빡임 장식과 같은 방식) — 활성화 전에는 완전히 꺼진 검은 돌덩이 그대로.
 ///
-/// 보스 몬스터가 아직 정해지지 않아서(사용자 요청으로 이번 범위 제외: "보스
-/// 몬스터는 아직 정해져있지 않으니 넘어가고") 실제 소환 로직은 TODO — 지금은
-/// Interact()가 로그만 남긴다.
+/// 보스 몬스터가 아직 정해지지 않아 실제 소환 로직은 TODO — 지금은 Interact()가
+/// 로그만 남긴다.
 /// </summary>
 public partial class BlackAltar : Area3D, IInteractable
 {

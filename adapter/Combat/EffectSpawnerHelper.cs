@@ -4,12 +4,10 @@ using Godot;
 namespace Rythoom.Adapter.Combat;
 
 /// <summary>
-/// ExplosionEffectSpawner/ShockwaveEffectSpawner/HitSparkEffectSpawner/
-/// EnemyDeathEffectSpawner/SpeechBubbleSpawner/DamageNumberSpawner가 전부 똑같이
-/// 반복하던 구조(정적 PackedScene 캐시 → Instantiate → AddChild → GlobalPosition
-/// 설정 → 선택적 Configure)를 하나로 합친 공용 헬퍼(2026-08-18 리팩토링). 각
-/// 스포너의 public Spawn(...) 시그니처는 호출부(SkillCaster, Enemy.cs, ShotgunMine
-/// 등)를 안 건드리기 위해 그대로 두고, 내부 구현만 이 헬퍼를 호출하도록 바꿨다.
+/// 여러 EffectSpawner(ExplosionEffectSpawner, EnemyDeathEffectSpawner,
+/// DamageNumberSpawner 등)가 공유하는 스폰 절차(정적 PackedScene 캐시 → Instantiate →
+/// AddChild → GlobalPosition 설정 → 선택적 Configure)를 모아둔 공용 헬퍼. 각 스포너는
+/// 자신의 public Spawn(...) 시그니처를 유지한 채 내부 구현만 이 헬퍼를 호출한다.
 /// </summary>
 internal static class EffectSpawnerHelper
 {

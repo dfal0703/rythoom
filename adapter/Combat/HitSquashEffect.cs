@@ -3,10 +3,10 @@ using Godot;
 namespace Rythoom.Adapter.Combat;
 
 /// <summary>
-/// 피격 시 잠깐 찌그러졌다 튕겨 돌아오는 스쿼시 애니메이션 — Enemy와 SandbagDummy가
-/// 완전히 동일한 튜닝으로 각자 구현하고 있던 것을 한 곳으로 모음. 생성 시점의
-/// Scale을 기준 스케일로 기억해두고, Play()를 호출할 때마다 그 기준에서
-/// 찌그러졌다 원래대로 돌아온다(연타로 다시 불려도 이전 트윈을 죽이고 새로 시작).
+/// 피격 시 잠깐 찌그러졌다 튕겨 돌아오는 스쿼시 애니메이션 — Enemy, SandbagDummy 등
+/// 여러 대상이 공용으로 쓴다. 생성 시점의 Scale을 기준 스케일로 기억해두고, Play()를
+/// 호출할 때마다 그 기준에서 찌그러졌다 원래대로 돌아온다(연타로 다시 불려도 이전
+/// 트윈을 죽이고 새로 시작).
 /// </summary>
 public sealed class HitSquashEffect
 {

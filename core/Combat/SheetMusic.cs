@@ -9,13 +9,8 @@ namespace Rythoom.Core.Combat;
 /// 대부분은 Single 하나짜리 눈금이고, 롱노트는 HoldStart/Hold/.../HoldEnd가 연속된
 /// 눈금에 걸쳐 이어진다. SkillId는 이 악보가 매치됐을 때 무엇을 발동할지 식별하는
 /// 키("shotgun_boost" 등) — 빈 악보는 빈 문자열. 단일 원소 콤보는 없음 — 그건
-/// PlayerCombat의 평타(정박 한정 Perfect/Great 판정) 담당.
-///
-/// (2026-08-18 리팩토링: 이 레코드는 예전엔 SheetMusicPreset.cs에 SheetMusicPreset
-/// (왼손/오른손 원소 페어 기반 프리셋 — 원소 콤보 시절의 죽은 코드였음)과 함께
-/// 있었다. SheetMusicPreset과 그걸 조회하던 core/Combat/SheetMusicLibrary.cs를
-/// 통째로 제거하면서, 지금도 살아있는(WeaponSheetMusicLibrary가 쓰는) 이 SheetMusic
-/// 레코드만 파일명에 맞게 여기로 옮겼다.)</summary>
+/// PlayerCombat의 평타(정박 한정 Perfect/Great 판정) 담당. WeaponSheetMusicLibrary가
+/// 이 레코드를 등록/조회한다.</summary>
 public sealed record SheetMusic(string SkillId, IReadOnlyList<BeatNote?> Beats)
 {
     /// <summary>정박 사이를 나누는 눈금 수(정박 + 엇박 = 2). Beats 인덱스와 라벨(박자

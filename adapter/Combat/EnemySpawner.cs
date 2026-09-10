@@ -6,13 +6,11 @@ using Rythoom.Core.MapGen;
 namespace Rythoom.Adapter.Combat;
 
 /// <summary>
-/// 오픈 아레나에서 적을 주기적으로 스폰해 플레이어를 향해 다가오게 한다. 예전엔 고정
-/// 코어(ProtectTarget)를 지키는 디펜스 스포너였지만(폐기됨), 핵앤슬래시 전환으로
-/// 목표가 "플레이어 본인"이 됐기 때문에 스폰 위치도 플레이어를 중심으로 한 고리
-/// 구간에서 매번 다시 계산한다 — 플레이어가 맵을 돌아다녀도 항상 시야 밖 적당한
-/// 거리에서 적이 나타나게 하기 위해서다. 지형에 고저차가 생긴 뒤로는 스폰 높이도
-/// 고정값이 아니라 그 지점의 지면 높이(TerrainHeightField)를 샘플링해서 정한다 —
-/// 안 그러면 언덕 위/아래에서 땅에 파묻히거나 공중에 뜬 채로 스폰된다.
+/// 오픈 아레나에서 적을 주기적으로 스폰해 플레이어를 향해 다가오게 한다. 스폰
+/// 위치는 플레이어를 중심으로 한 고리 구간에서 매번 다시 계산해, 플레이어가 맵을
+/// 돌아다녀도 항상 시야 밖 적당한 거리에서 적이 나타나게 한다. 스폰 높이는 고정값이
+/// 아니라 그 지점의 지면 높이(TerrainHeightField)를 샘플링해서 정한다 — 안 그러면
+/// 언덕 위/아래에서 땅에 파묻히거나 공중에 뜬 채로 스폰된다.
 ///
 /// ProceduralArena._Ready()가 장애물/지형 배치를 끝낸 뒤 Initialize(pathGrid, heightField)를
 /// 호출해줘야 스폰이 시작된다 — 그 전에는 걸을 수 있는 영역/지형 정보가 없어 스폰
@@ -28,32 +26,21 @@ public partial class EnemySpawner : Node3D
     [Export] public float SpawnRadiusMin = 14f;
     [Export] public float SpawnRadiusMax = 22f;
     /// <summary>스폰 지점 지면 위로 띄우는 높이 — 캐릭터가 지형에 파묻히지 않도록.
-    /// Enemy.GroundOffset과 같은 값으로 유지할 것(2026-08-14 재수정: 캡슐→박스
-    /// 콜라이더 교체로 0.9 → 0.5).</summary>
+    /// Enemy.GroundOffset과 같은 값으로 유지할 것.</summary>
     [Export] public float SpawnGroundOffset = 0.5f;
 
-    /// <summary>false면 GameManager.LegionTimerElapsed가 발신될 때까지 스폰을 쉰다
-    /// (2026-08-18 사용자 요청: "재앙의 군단 소환까지 - 03:00에서 타이머가 줄어드는거지.
-    /// 타이머가 끝나면, 기존 몬스터에 더해서, 재앙의 군단 몬스터가 스폰돼") — 기존
-    /// 스폰(EnemySpawner)은 true 그대로 두고, "재앙의 군단" 전용 스폰 노드만 이걸
-    /// false로 둬서 3분 뒤에 합류하도록 한다(battlemap1.tscn "LegionEnemySpawner").</summary>
+    /// <summary>false면 GameManager.LegionTimerElapsed가 발신될 때까지 스폰을 쉰다.
+    /// 기존 스폰(EnemySpawner)은 true로 두고, "재앙의 군단" 전용 스폰 노드
+    /// (battlemap1.tscn "LegionEnemySpawner")만 false로 둬서 타이머 종료 후 합류하도록
+    /// 한다.</summary>
     [Export] public bool StartActive = true;
 
-    /// <summary>살아있는 "monster" 그룹 전체 개수가 이 값 이상이면 스폰을 건너뛴다
-    /// (2026-08-18 사용자 요청: "재앙의 군단 소환되고 시간 조금 지나면 몹 엄청
-    /// 많아져서 렉 심해지거든? 개선방안 생각해줘") — 예전엔 두 스포너(기존 3초
-    /// 간격 + 재앙의 군단용 1.2초 간격) 다 상한 없이 무한정 스폰을 계속해서, 판이
-    /// 오래 지속될수록 몬스터 수가 끝없이 누적되며 몬스터 수에 비례해 스케일하는
-    /// 여러 로직(오르기 레이캐스트, AI 등)이 같이 느려졌다. "monster" 그룹은 어느
-    /// 스포너가 낳았든 전부 공유하므로(Enemy._Ready의 AddToGroup), 두 스포너가 이
-    /// 상한 하나를 같이 지킨다 — 상한에 걸리면 그냥 이번 타이밍만 건너뛰고, 다음
-    /// 스폰 시도 때 다시 확인한다(몬스터가 죽어서 여유가 생기면 자동으로 재개).
-    /// 스폰 위치/빈도/판정 등 기존 동작 자체는 상한 아래에서 전혀 안 바뀐다.
-    /// 2026-08-18 재수정: "최대 몬스터 100으로 늘리되, 이건 원시적인 해결 방법이니
-    /// 근본적 원인을 감소시킬 방법도 찾아봐" — 60→100으로 올리고, 렉의 실제 원인
-    /// 중 하나로 확인된 "재앙의 군단" 전용 오라(반투명 구체, 양면 렌더링)의 렌더링
-    /// 비용을 Enemy.SetupAura에서 별도로 낮췄다(scenes/enemy.tscn 참고) — 몬스터
-    /// 수 자체를 줄이는 이 상한과는 별개의 원인이라 각각 손봄.</summary>
+    /// <summary>살아있는 "monster" 그룹 전체 개수가 이 값 이상이면 스폰을 건너뛴다 —
+    /// 몬스터 수에 비례해 느려지는 로직(오르기 레이캐스트, AI 등)의 성능을 지키기
+    /// 위한 상한이다. "monster" 그룹은 어느 스포너가 낳았든 공유하므로(Enemy._Ready의
+    /// AddToGroup), 여러 스포너가 이 상한 하나를 같이 지킨다 — 상한에 걸리면 이번
+    /// 타이밍만 건너뛰고 다음 스폰 시도 때 다시 확인한다(몬스터가 죽어 여유가 생기면
+    /// 자동 재개). 스폰 위치/빈도/판정 등 상한 아래의 동작 자체는 바뀌지 않는다.</summary>
     [Export] public int MaxActiveMonsters = 100;
 
     private const int MaxSpawnPositionAttempts = 8;

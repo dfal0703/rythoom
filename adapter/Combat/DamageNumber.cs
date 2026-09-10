@@ -30,13 +30,10 @@ public partial class DamageNumber : Node3D
 
         var tween = CreateTween();
         tween.SetParallel(true);
-        // AsRelative() 필수 — DamageNumberSpawner.Spawn()이 AddChild(트리 진입, 여기 _Ready
-        // 실행 시점) "이후"에 GlobalPosition을 설정하므로, 여기서 Position.Y를 바로 읽으면
-        // 아직 (0,0,0)인 스폰 전 값이다. 절대값(Position.Y + RiseDistance)으로 목표를 잡으면
-        // 실제 스폰 높이(특히 언덕 위처럼 0에서 먼 지점)와 무관하게 "월드 Y=RiseDistance
-        // 근처"로 확 튀어버렸다 — AsRelative()는 트윈이 실제로 재생을 시작하는 시점(다음
-        // 프레임, 이미 GlobalPosition이 설정된 뒤)의 값을 기준으로 삼아서 항상 "스폰 지점
-        // 에서 RiseDistance만큼 위로" 뜨게 한다.
+        // AsRelative() 필수 — GlobalPosition은 _Ready 이후(AddChild 다음)에 설정되므로,
+        // 여기서 Position.Y를 절대값 기준으로 잡으면 스폰 높이와 무관하게 월드
+        // Y=RiseDistance 근처로 튀어버린다. AsRelative()는 트윈 재생 시점(GlobalPosition
+        // 설정 후)의 값을 기준으로 삼아 항상 스폰 지점에서 RiseDistance만큼 위로 뜨게 한다.
         tween.TweenProperty(this, "position:y", RiseDistance, Duration)
             .AsRelative()
             .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);

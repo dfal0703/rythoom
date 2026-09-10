@@ -8,11 +8,9 @@ namespace Rythoom.Core.Combat;
 /// </summary>
 public static class DamageCalculator
 {
-    /// <summary>판정 등급에 따른 데미지 배율 — 2026-08-14 사용자 요청으로 "판정에
-    /// 상관없이 아무때나 눌러도 발사"하도록 바뀌면서, 예전처럼 Miss면 아예 발사를
-    /// 막는 대신 이 배율로 약하게나마 항상 맞게 했다. 판정에 가까울수록(Perfect에
-    /// 가까울수록) 배율이 높아진다 — 리듬 정확도가 여전히 의미 있게 남도록.
-    /// Good 등급은 폐지되어(2026-08-14 재수정: "good를 없애자") Great로 흡수됐다.</summary>
+    /// <summary>판정 등급에 따른 데미지 배율 — 판정과 무관하게 항상 발사되며, Miss여도
+    /// 이 배율로 약하게나마 맞는다. 판정에 가까울수록(Perfect에 가까울수록) 배율이
+    /// 높아진다 — 리듬 정확도가 여전히 의미 있게 남도록.</summary>
     public static double GradeDamageMultiplier(InputGrade grade) => grade switch
     {
         InputGrade.Perfect => 1.5,
@@ -27,8 +25,7 @@ public static class DamageCalculator
     public static double WeaponPelletDamage(WeaponDefinition weapon, InputGrade grade) =>
         weapon.BaseDamage * GradeDamageMultiplier(grade);
 
-    /// <summary>차지 시간(heldSeconds)에 비례해 커지는 차지 데미지 배율(2026-08-14
-    /// 사용자 요청: "모든 산탄은 차지 시간에 비례해서 데미지가 강해져야 해") —
+    /// <summary>차지 시간(heldSeconds)에 비례해 커지는 차지 데미지 배율 —
     /// 누르자마자(0초)면 1.0배(기본 공격과 비슷), fullChargeSeconds만큼 채워
     /// 누르면 weapon.ChargeDamageMultiplier(무기별 최대 배율)에 도달하고 그 이상
     /// 눌러도 거기서 멈춘다(무한정 커지는 걸 막는 상한). fullChargeSeconds가
@@ -54,8 +51,8 @@ public static class DamageCalculator
 
     /// <summary>산탄총 콤보 스킬 "산탄 강화"(shotgun_boost)의 단계별 데미지 배율 —
     /// 1단계 1.5배, 2단계 2.0배, 3단계 2.5배. 0단계(비활성)는 1.0배(영향 없음).
-    /// 사용자 지정 수치(2026-08-14). SkillCaster가 매 발사 시점에 현재 단계
-    /// (StackingSkillBuff.CurrentTier)를 조회해서 곱한다.</summary>
+    /// SkillCaster가 매 발사 시점에 현재 단계(StackingSkillBuff.CurrentTier)를
+    /// 조회해서 곱한다.</summary>
     public static double ShotgunBoostMultiplier(int tier) => tier switch
     {
         1 => 1.5,

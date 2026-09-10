@@ -1,9 +1,9 @@
 namespace Rythoom.Core.Combat;
 
 /// <summary>
-/// 탄창 하나의 순수 로직(예: 산탄총 잔탄 10발, 2026-08-14 사용자 요청) — 잔탄 수와
-/// 재장전 진행을 추적한다. Godot에 의존하지 않는다 — 실제 시간 소스(Conductor.
-/// SongPositionSeconds 등)는 Adapter가 매 호출마다 nowSeconds로 주입한다.
+/// 탄창 하나의 순수 로직 — 잔탄 수와 재장전 진행을 추적한다. Godot에 의존하지 않는다 —
+/// 실제 시간 소스(Conductor.SongPositionSeconds 등)는 Adapter가 매 호출마다
+/// nowSeconds로 주입한다.
 ///
 /// 재장전 완료 처리는 IsReloading이 불릴 때마다 지연 적용된다(완료 시각을 지났으면
 /// 그 순간 탄창을 채우고 재장전 상태를 끔) — TryConsume/StartReload/
@@ -12,15 +12,11 @@ namespace Rythoom.Core.Combat;
 /// </summary>
 public sealed class AmmoMagazine
 {
-    /// <summary>2026-08-18 사용자 요청: "전탄 보유 중으로부터, 모든 탄 4초 안에
-    /// 사용시, 난사처럼 과열 걸려서 재장전 시간 2배 걸리게 해줘" → 재수정: "과열
-    /// 시간 3초로 줄여" — 탄창이 가득 찬 상태에서 소비가 시작된 시각
-    /// (_depletionStartSeconds)을 기억해뒀다가, 그로부터 OverheatWindowSeconds
-    /// (3초)안에 탄창이 완전히(0발까지) 소진되면 평소 배율 대신
-    /// OverheatReloadMultiplier(난사 과열과 동일 2배)로 재장전을 건다. 탄창이 가득
-    /// 찬 상태가 아닐 때(이미 몇 발 쓴 상태)의 소비는 이 시각을 갱신하지 않는다 —
-    /// "전탄 보유 중으로부터"라는 조건이 항상 최초로 쏜 순간을 기준으로 삼아야
-    /// 하기 때문.</summary>
+    /// <summary>탄창이 가득 찬 상태에서 소비가 시작된 시각(_depletionStartSeconds)을
+    /// 기억해뒀다가, 그로부터 OverheatWindowSeconds(3초) 안에 탄창이 완전히(0발까지)
+    /// 소진되면 평소 배율 대신 OverheatReloadMultiplier(2배)로 재장전을 건다. 탄창이
+    /// 가득 찬 상태가 아닐 때(이미 몇 발 쓴 상태)의 소비는 이 시각을 갱신하지 않는다 —
+    /// 기준 시각은 항상 최초로 쏜 순간이어야 하기 때문.</summary>
     private const double OverheatWindowSeconds = 3.0;
     private const double OverheatReloadMultiplier = 2.0;
     private double _depletionStartSeconds = double.NegativeInfinity;
@@ -37,9 +33,8 @@ public sealed class AmmoMagazine
     public int MaxAmmo => _maxAmmo;
     public int Ammo { get; private set; }
 
-    /// <summary>지금(또는 방금 끝난) 재장전이 "과열"(2배 등 배율이 곱해진) 재장전인지 —
-    /// AmmoHud가 폴링해서 연기 이펙트를 보여주는 데 쓴다(2026-08-14 사용자 요청:
-    /// "난사 후에는 과열로 인해 재장전 시간이 2배로"). 재장전이 끝나면 false로
+    /// <summary>지금(또는 방금 끝난) 재장전이 "과열"(배율이 곱해진) 재장전인지 —
+    /// AmmoHud가 폴링해서 연기 이펙트를 보여주는 데 쓴다. 재장전이 끝나면 false로
     /// 돌아간다.</summary>
     public bool IsOverheated { get; private set; }
 
@@ -97,9 +92,8 @@ public sealed class AmmoMagazine
         return true;
     }
 
-    /// <summary>탄창을 즉시 가득 채운다(재장전 대기시간 없이) — 스킬 효과("산탄 난사":
-    /// 발동 즉시 탄창 완충, 2026-08-14 사용자 요청) 등에서 쓴다. 진행 중이던 재장전은
-    /// 취소된다.</summary>
+    /// <summary>탄창을 즉시 가득 채운다(재장전 대기시간 없이) — "산탄 난사" 같은 스킬
+    /// 효과(발동 즉시 탄창 완충)에서 쓴다. 진행 중이던 재장전은 취소된다.</summary>
     public void RefillInstantly()
     {
         Ammo = _maxAmmo;
@@ -110,9 +104,7 @@ public sealed class AmmoMagazine
     /// <summary>탄창을 강제로 완전히 비우고 "과열" 재장전을 시작한다 —
     /// 재장전 시간이 durationMultiplier배로 늘어나고, 그동안 IsOverheated가 true라
     /// UI가 연기 이펙트를 보여줄 수 있다. "산탄 난사"처럼 자동 발사가 탄약을
-    /// 소모하지 않는 스킬이 끝난 뒤 대가로 탄창을 비우는 용도(2026-08-14 사용자
-    /// 요청: "난사 후에는 무조건 모든 탄 사라지고, 재장전을 해" +
-    /// "과열로 인해 재장전 시간이 2배로").</summary>
+    /// 소모하지 않는 스킬이 끝난 뒤 대가로 탄창을 비우는 용도.</summary>
     public void ForceEmptyAndReload(double nowSeconds, double durationMultiplier)
     {
         Ammo = 0;
