@@ -3,12 +3,10 @@ using Godot;
 namespace Rythoom.Adapter.Combat;
 
 /// <summary>
-/// HD2D 방식 placeholder 텍스처 생성기. 실제 픽셀아트가 들어오기 전까지, 3D 프리미티브
-/// 메쉬 대신 카메라를 향하는 2D 스프라이트(Sprite3D)에 붙일 간단한 실루엣 텍스처를
-/// 코드로 만들어 쓴다. 색은 텍스처가 아니라 Sprite3D.Modulate로 입히므로 텍스처 자체는
-/// 흑백 하나씩만 만들어 재사용한다. 실제 아트가 들어오면 이 파일에서 해당 텍스처와
-/// 사용처의 할당 줄만 지우면 됨 — 적(Enemy)은 이미 goblin_sprite.png로 교체되어
-/// 여기 있던 SquareTexture는 삭제됨.
+/// HD2D 방식 placeholder 텍스처 생성기 — 실제 픽셀아트가 들어오기 전까지, 3D
+/// 프리미티브 메쉬 대신 카메라를 향하는 2D 스프라이트(Sprite3D)에 붙일 간단한
+/// 실루엣 텍스처를 코드로 만든다. 색은 텍스처가 아니라 Sprite3D.Modulate로
+/// 입히므로 텍스처 자체는 흑백 하나씩만 만들어 재사용한다.
 /// </summary>
 public static class PlaceholderSprite
 {

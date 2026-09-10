@@ -5,21 +5,13 @@ using Rythoom.Core.MapGen;
 namespace Rythoom.Adapter.Combat;
 
 /// <summary>
-/// 핵앤슬래시 오픈 아레나 — 절차적으로 흩뿌린 장애물 + 청크 기반 고저차 지형을 씬 시작
-/// 시 런타임에 생성한다. 기존 battlemap1의 손으로 배치한 디펜스용 벽/코어 구조
-/// (폐기됨)를 대체: 맵마다 씬을 새로 그릴 필요 없이 시드만 바뀌면 매 판 다른 배치가
-/// 나온다.
+/// 핵앤슬래시 오픈 아레나 — 절차적으로 흩뿌린 장애물과 청크 기반 고저차 지형을 씬
+/// 시작 시 런타임에 생성한다. 시드만 바뀌면 매 판 다른 배치가 나온다.
 ///
-/// 크기는 기존 battlemap1 플레이 가능 영역(약 52x52) 대비 한 변 기준 4배(제안서
-/// 반영 예정)로 잡아 기본값을 200x200(ArenaHalfSize=100)로 둠 — 정확한 배율은
-/// 기획 확정 전까지 이 Export 값으로 조정 가능하게 열어둔다.
-///
-/// 지형은 Core.MapGen.TerrainHeightField(2026-08-13 청크 기반으로 재설계 — 아레나를
-/// 청크로 나누고 각 청크에 "단" 높이를 배정한 뒤, 청크 그래프 위에서 MST로 스폰~모든
-/// 청크가 도달 가능한 최소한의 "램프" 경계만 골라 완만하게, 나머지는 절벽으로 남기는
-/// 방식)로 높이를 구하고, SurfaceTool로 격자 메쉬를 구운 뒤 Mesh.CreateTrimeshShape()로
-/// 그 메쉬와 정확히 일치하는 콜리전을 만든다 — 별도 하이트맵 콜리전 리소스를 손으로
-/// 맞추다 시각 확인 없이 어긋나는 걸 피하기 위해서다.
+/// 지형은 Core.MapGen.TerrainHeightField가 청크 단위로 높이 "단"을 배정하고 MST로
+/// 모든 청크가 도달 가능한 최소한의 "램프" 경계만 완만하게 남기고 나머지는 절벽으로
+/// 두는 방식으로 높이를 구한다. SurfaceTool로 격자 메쉬를 구운 뒤
+/// Mesh.CreateTrimeshShape()로 그 메쉬와 정확히 일치하는 콜리전을 만든다.
 /// </summary>
 public partial class ProceduralArena : Node3D
 {
@@ -28,10 +20,9 @@ public partial class ProceduralArena : Node3D
 	[Export] public float MinObstacleSpacing = 6f;
 	[Export] public float ObstacleRadius = 1.2f;
 	[Export] public int ObstacleCount = 160;
-	/// <summary>나무 등 장애물이 놓일 수 있는 최대 경사 — 이보다 가파른 사면에는 배치 후보에서
-	/// 제외한다(2026-08-13 사용자 요청: "나무는 평지 지형에만"). PlayerMaxWalkableSlope보다
-	/// 훨씬 엄격하게 잡아서 "걸을 순 있지만 완전히 평평하진 않은" 비탈에도 나무가 나지
-	/// 않게 한다.</summary>
+	/// <summary>나무 등 장애물이 놓일 수 있는 최대 경사 — 이보다 가파른 곳은 배치
+	/// 후보에서 제외한다. PlayerMaxWalkableSlope보다 엄격하게 잡아 완전히 평평하지
+	/// 않은 비탈에는 나무가 나지 않게 한다.</summary>
 	[Export] public double ObstacleMaxSlope = 0.15;
 
 	/// <summary>지형 메쉬 격자 한 칸의 월드 크기(m) — 작을수록 절벽/램프 경계가 매끈하게
@@ -56,21 +47,16 @@ public partial class ProceduralArena : Node3D
 	/// 고지대/저지대 덩어리가 생기고(언덕이 완만하고 넓어짐), 작을수록 청크마다 단이
 	/// 들쭉날쭉해진다(자잘한 절벽이 많아짐).</summary>
 	[Export] public float TerrainNoiseScale = 70f;
-	/// <summary>MST가 요구하는 최소 램프 개수(평지 덩어리 수 - 1) 대비 추가로 더 승격할
-	/// 보너스 램프 비율 — 평지 덩어리(TerrainNoiseScale이 크거나 아레나가 넓을수록
-	/// 많아짐)가 많을수록 보너스 램프도 비례해서 늘어난다. "갈색길이 너무 적다"는
-	/// 피드백(2026-08-13)으로 추가했다가, "너무 많고 몰려서 생긴다"는 후속 피드백으로
-	/// 0.35→0.15로 낮추고 후보 셔플(TerrainHeightField.BuildConnectivity)을 같이 추가함.
-	/// 연결성 자체는 MST가 이미 보장하므로(모든 평지 덩어리에 최소 1개 램프) 이 값은
-	/// 순수 여분의 지름길 개수만 늘린다. 0이면 예전처럼 최소 개수만.</summary>
+	/// <summary>MST 최소 램프 개수(평지 덩어리 수 - 1)에 추가로 더 승격할 보너스 비율 —
+	/// 평지 덩어리가 많을수록(TerrainNoiseScale이 크거나 아레나가 넓을수록) 비례해서
+	/// 늘어난다. 연결성 자체는 MST가 이미 보장하므로 이 값은 순수 여분의 지름길
+	/// 개수만 늘린다. 0이면 최소 개수만 생성.</summary>
 	[Export] public double BonusRampRatio = 0.15;
 
-	/// <summary>플레이어(FpsController)가 오를 수 있는 최대 경사(수평 거리당 높이 차 비율).
-	/// 두 군데에 쓰인다: (1) TerrainHeightField가 램프 폭을 계산하는 기준(이 경사 이하로
-	/// 만들어야 실제로 걸을 수 있음), (2) BuildTerrain이 걸어서 지나다닐 수 있는 경사를
-	/// 갈색으로 칠할 때 쓰는 기준. Enemy는 이제 경사를 무시하므로 이 값과 무관하다.
-	/// FpsController.FloorMaxAngleDegrees를 이 비율과 반드시 맞춰야 갈색 표시와 실제로
-	/// 오를 수 있는 지형이 어긋나지 않는다.</summary>
+	/// <summary>플레이어가 오를 수 있는 최대 경사(수평 거리당 높이 차 비율) — 램프 폭
+	/// 계산 기준이자 BuildTerrain이 갈색으로 칠하는 기준이다. Enemy는 경사를 무시해
+	/// 무관하다. FpsController.FloorMaxAngleDegrees를 이 비율과 반드시 맞춰야 갈색
+	/// 표시와 실제로 오를 수 있는 지형이 어긋나지 않는다.</summary>
 	[Export] public double PlayerMaxWalkableSlope = 0.75;
 
 	/// <summary>지형(Floor) 전용 물리 레이어. Enemy는 이 비트를 CollisionMask에서 빼서 지형과는
@@ -81,57 +67,39 @@ public partial class ProceduralArena : Node3D
 	/// <summary>-1이면 매 판 다른 랜덤 시드를 사용. 재현 가능한 테스트가 필요하면 고정값 지정.</summary>
 	[Export] public int Seed = -1;
 	[Export] public NodePath EnemySpawnerPath = "EnemySpawner";
-	/// <summary>"재앙의 군단" 전용 스포너 경로(2026-08-18 사용자 요청) — 기존
-	/// EnemySpawner와 별개 노드로 두고, StartActive=false로 시작해 GameManager의
-	/// 3분 타이머가 끝나야 스폰을 시작한다(battlemap1.tscn 참고).</summary>
+	/// <summary>"재앙의 군단" 전용 스포너 경로 — 기존 EnemySpawner와 별개 노드로 두고,
+	/// StartActive=false로 시작해 GameManager 타이머가 끝나야 스폰을 시작한다.</summary>
 	[Export] public NodePath LegionEnemySpawnerPath = "LegionEnemySpawner";
 
-	/// <summary>맵에서 가장 높은 지형에 소환되는 검은색 제단(2026-08-18 사용자 요청:
-	/// "맵에서 가장 높은 지형에 검은색 제단이 소환되게 해줘") — "일반 몬스터 처치"
-	/// 목표 달성 뒤 보스 소환 상호작용 지점이 된다(BlackAltar 참고).</summary>
+	/// <summary>맵에서 가장 높은 지형에 소환되는 검은색 제단 — "일반 몬스터 처치" 목표
+	/// 달성 뒤 보스 소환 상호작용 지점이 된다(BlackAltar 참고).</summary>
 	[Export] public PackedScene? BlackAltarScene;
 	/// <summary>가장 높은 지형을 찾을 때 훑는 격자 해상도(한 변당 샘플 수) — 클수록
-	/// 정확하지만 느려진다. TerrainHeightField.SampleHeight 자체가 가벼워서(청크
-	/// 몇 개 조회) 이 정도 해상도는 씬 로드 한 번에 별 부담이 없다.</summary>
+	/// 정확하지만 느려진다.</summary>
 	[Export] public int BlackAltarSearchResolution = 60;
-	/// <summary>2026-08-18 사용자 요청: "앞으로 오브젝트를 배치해달라고 말할 때에는
-	/// 나무처럼, 모서리나 절벽에 스폰되지 않고 평지에만 스폰되도록 해줘" — 첫
-	/// 버전은 격자에서 가장 높은 점을 그냥 골라서 절벽 사면이나 아레나 모서리
-	/// (경계벽 바로 옆)에 나기도 했다. 나무(BuildObstacles/ProceduralMapGenerator.
-	/// Generate)와 같은 기준(ObstacleMaxSlope, IsNearCliffEdge)을 재사용해서 후보를
-	/// 걸러낸 다음, 그중에서 가장 높은 곳을 고른다.</summary>
+	/// <summary>제단 후보지를 고를 때 나무 배치와 같은 기준(ObstacleMaxSlope,
+	/// IsNearCliffEdge)을 재사용해 절벽 사면이나 아레나 모서리를 피한 뒤, 그중
+	/// 가장 높은 곳을 고른다.</summary>
 	[Export] public double BlackAltarMaxSlope = 0.15;
 	[Export] public float BlackAltarCliffMargin = 3f;
 	/// <summary>아레나 경계(경계벽)에서 이 거리 안쪽인 후보는 제외 — 모서리에 붙어
 	/// 나는 것도 "모서리 스폰"으로 취급.</summary>
 	[Export] public float BlackAltarBoundaryMargin = 8f;
 
-	/// <summary>평지 색(잔디). 걸어서 지나다닐 수 있는 경사는 BuildTerrain이 정점 색으로
-	/// DirtColor를 덮어써서 갈색으로 표시한다 — 별도 셰이더/텍스처 없이 정점 색만 쓰는
-	/// 이유는 리소스를 최대한 아끼기 위해서(추가 텍스처 메모리 없음, 빌드 시 1회 계산,
-	/// 프레임당 비용 없음).</summary>
+	/// <summary>평지 색(잔디) — 걸을 수 있는 경사는 DirtColor로 덮어써 갈색으로
+	/// 표시한다. 셰이더/텍스처 없이 정점 색만 써서 리소스를 아낀다.</summary>
 	private static readonly Color GrassColor = new(0.29f, 0.5f, 0.22f);
-	/// <summary>걸어서 오를 수 있는 경사(흙길) 색 — 2026-08-13에 사용자 피드백으로
-	/// 0.45/0.32/0.16보다 어둡게 한 번 조정했다가, "갈색을 더 밝게" 피드백(2026-09-05)으로
-	/// 그때보다도 더 밝게 재조정함(0.33/0.21/0.10 → 현재 값).</summary>
+	/// <summary>걸어서 오를 수 있는 경사(흙길) 색.</summary>
 	private static readonly Color DirtColor = new(0.52f, 0.34f, 0.16f);
-	/// <summary>걸을 수 없을 만큼 가파른 절벽(경계면) 색 — 예전엔 이 경우도 그냥
-	/// GrassColor로 남아서 절벽이 평지랑 똑같은 색으로 보여 "층 경계가 안 보인다"는
-	/// 피드백을 받았다(2026-08-13). 잔디/흙보다 확실히 어둡고 채도 낮은 색으로 강한
-	/// 대비를 준다 — "회색을 더 어둡게" 피드백(2026-09-05)으로 한 번 더 어둡게
-	/// 조정함(0.16/0.15/0.14 → 현재 값).</summary>
+	/// <summary>걸을 수 없을 만큼 가파른 절벽(경계면) 색 — 잔디/흙보다 확실히 어둡고
+	/// 채도 낮게 잡아 층 경계가 뚜렷하게 보이게 한다.</summary>
 	private static readonly Color CliffColor = new(0.08f, 0.075f, 0.07f);
 	/// <summary>이보다 완만한 경사는 "평지"로 보고 잔디색을 유지한다 — 부동소수점 노이즈로
 	/// 생기는 미세한 기울기까지 갈색으로 칠하지 않기 위한 여유.</summary>
 	private const float FlatSlopeEpsilon = 0.05f;
-	/// <summary>정점 색 경계를 얼마나 좁고 또렷하게 만들지 — 1이면 색 비율 그대로 섞는
-	/// 선형 보간(경계가 넓게 번짐), 클수록 우세한 색 쪽으로 빠르게 쏠려서 순색에 가까운
-	/// 영역이 경계 바로 앞까지 넓어지고 실제로 눈에 띄게 섞여 보이는 폭은 좁아진다.
-	/// "갈색/회색/초록 사이 번짐이 너무 넓다"는 피드백(2026-09-05)으로 4에서 시작했다가,
-	/// "번짐 범위 더 줄여봐"라는 후속 피드백(같은 날)으로 8로 한 번 더 올림 — 예를 들어
-	/// 40:60으로 섞이던 정점이 4에서는 16:84였는데 8에서는 4:96까지 순색에 수렴한다.
-	/// 그래도 정확히 50:50인 지점은 지수를 아무리 올려도 항상 50:50으로 남아 완전
-	/// 하드엣지(각짐)는 아니다 — 그 지점만 최소한의 anti-alias로 남는 구조.</summary>
+	/// <summary>정점 색 경계의 선명도 — 1이면 선형 보간(경계가 넓게 번짐), 클수록
+	/// 우세한 색 쪽으로 빠르게 수렴해 섞여 보이는 폭이 좁아진다. 정확히 50:50인
+	/// 지점만 항상 50:50으로 남아 완전한 하드엣지는 아니다.</summary>
 	private const float ColorBlendSharpness = 8f;
 
 	private static readonly StandardMaterial3D GrassMaterial = new()
@@ -140,8 +108,7 @@ public partial class ProceduralArena : Node3D
 		// 정점 색(Dirt/Grass)을 그대로 알베도로 써서 셰이더 없이 지형에 색을 칠한다.
 		VertexColorUseAsAlbedo = true,
 		Roughness = 1.0f,
-		// 지형 메쉬 삼각형 감김 순서를 시각적으로 확인할 방법이 없는 환경에서 만들어서,
-		// 혹시 뒤집혀도 안 보이는 면이 생기지 않도록 양면 렌더링으로 안전장치를 둔다.
+		// 감김 순서가 뒤집혀도 안 보이는 면이 생기지 않도록 양면 렌더링으로 안전장치를 둔다.
 		CullMode = BaseMaterial3D.CullModeEnum.Disabled,
 	};
 
@@ -177,8 +144,8 @@ public partial class ProceduralArena : Node3D
 		InitializeSpawner(LegionEnemySpawnerPath);
 	}
 
-	/// <summary>2026-08-18 "재앙의 군단" 추가로 스포너가 두 개(기존/재앙의 군단)가
-	/// 됐다 — 둘 다 같은 PathGrid/HeightField가 필요해서 공용 헬퍼로 뺐다.</summary>
+	/// <summary>여러 스포너(기존/재앙의 군단)가 같은 PathGrid/HeightField로 초기화되도록
+	/// 묶은 공용 헬퍼.</summary>
 	private void InitializeSpawner(NodePath path)
 	{
 		if (HasNode(path) && GetNode(path) is EnemySpawner spawner)
@@ -204,23 +171,15 @@ public partial class ProceduralArena : Node3D
 			}
 		}
 
-		// 격자점(정점) 하나당 색을 하나만 정해서(주변 삼각형들의 정확한 경사 기준 색을
-		// 가중 평균) 써야 정점 색이 삼각형 경계를 넘어 자연스럽게 섞인다 — 예전엔
-		// 삼각형마다 세 꼭짓점에 똑같은 색을 찍어서(비인덱스 메쉬라 이웃 삼각형과 정점을
-		// 공유하지도 않음) 경계가 뚝뚝 끊기는 완전 하드엣지였다(2026-08-13 사용자 요청으로
-		// 보간 추가). 여전히 QuadTriangleSlopes(실제 삼각형 법선 기준 경사)로 각 삼각형의
-		// "정답" 색을 구한 다음 평균만 내므로, "갈색 = 실제로 걸을 수 있는 곳"이라는
-		// 정확도는 유지하면서 경계에서만 부드럽게 섞인다.
-		//
-		// 단순 개수 평균은 흙길/절벽처럼 폭이 격자 한 칸뿐인 얇은 띠를 거의 다
-		// 잔디색으로 희석시켜버렸다(그 띠의 정점은 전부 이웃 잔디 삼각형과도 맞닿아
-		// 있어서) — "기존 색이 너무 연해졌다"는 피드백(2026-08-13)을 받고, 정보가 많은
-		// (드물지만 중요한) 색일수록 가중치를 높여서 평균이 그쪽으로 더 쏠리게 했다.
+		// 격자점(정점) 하나당 색을 하나만 정해서(주변 삼각형들의 슬로프 기준 색을
+		// 가중 평균) 정점 색이 삼각형 경계를 넘어 자연스럽게 섞이게 한다.
+		// QuadTriangleSlopes(실제 삼각형 법선 기준 경사)로 구한 "정답" 색을 평균만
+		// 내므로 "갈색 = 실제로 걸을 수 있는 곳"이라는 정확도는 유지된다.
 		//
 		// 색을 바로 섞지 않고 색상별 가중치 합을 따로 쌓아뒀다가, 정규화된 비율에
-		// ColorBlendSharpness 지수를 씌운 뒤에 섞는다 — 두 색이 섞이는 정점이라도
-		// 우세한 쪽 비율이 지수만큼 증폭되어 순색에 더 가깝게 나오므로, "섞인 티가
-		// 나는" 폭 자체가 좁아진다("번짐이 너무 넓다" 피드백, 2026-09-05).
+		// ColorBlendSharpness 지수를 씌운 뒤에 섞는다 — 흙길/절벽처럼 폭이 격자
+		// 한 칸뿐인 얇은 띠도 순색에 가깝게 남도록 정보량이 많은 색일수록 가중치를
+		// 높였다(ColorBlendWeight).
 		var grassWeight = new float[res, res];
 		var dirtWeight = new float[res, res];
 		var cliffWeight = new float[res, res];
@@ -277,9 +236,8 @@ public partial class ProceduralArena : Node3D
 
 		var st = new SurfaceTool();
 		st.Begin(Mesh.PrimitiveType.Triangles);
-		// 스무스 그룹을 끄면(UINT32_MAX) 면마다 따로 노멀을 구해서 각지고 딱딱한(faceted)
-		// 로우폴리 느낌이 남 — 테라스 지형과 같이 써서 "각진 느낌"을 강조한다. 노멀에만
-		// 영향을 주고 정점 색 보간과는 무관하다.
+		// 스무스 그룹을 끄면(UINT32_MAX) 면마다 노멀을 따로 구해 각진 로우폴리 느낌이
+		// 난다. 노멀에만 영향을 주고 정점 색 보간과는 무관하다.
 		st.SetSmoothGroup(uint.MaxValue);
 
 		for (int zi = 0; zi < res - 1; zi++)
@@ -291,9 +249,8 @@ public partial class ProceduralArena : Node3D
 				Vector3 p01 = CellVertex(xi, zi + 1, min, step, heights);
 				Vector3 p11 = CellVertex(xi + 1, zi + 1, min, step, heights);
 
-				// 감김 순서(p00,p11,p10) / (p00,p01,p11)는 평지 근사로 (B-A)x(C-A)가
-				// +Y를 향하도록 미리 검산한 순서 — 지형이 y=f(x,z) 단일값 함수라
-				// 경사가 있어도 뒤집히지 않는다.
+				// 감김 순서(p00,p11,p10)/(p00,p01,p11)는 평지 근사에서 법선이 +Y를
+				// 향하도록 검산한 순서 — 경사가 있어도 뒤집히지 않는다.
 				st.SetColor(vertexColor[xi, zi]);
 				st.AddVertex(p00);
 				st.SetColor(vertexColor[xi + 1, zi + 1]);
@@ -313,8 +270,7 @@ public partial class ProceduralArena : Node3D
 		st.GenerateNormals();
 		var mesh = st.Commit();
 
-		// Enemy는 CollisionMask에서 이 레이어를 빼서 지형과 충돌하지 않는다(경사 무시 이동) —
-		// 장애물/경계벽은 기본 레이어 1에 그대로 둬서 Enemy가 계속 부딪히게 한다.
+		// Enemy는 CollisionMask에서 이 레이어를 빼서 지형과 충돌하지 않는다(경사 무시 이동).
 		var body = new StaticBody3D { Name = "Floor", CollisionLayer = TerrainCollisionLayer };
 		AddChild(body);
 
@@ -322,11 +278,9 @@ public partial class ProceduralArena : Node3D
 		meshInstance.SetSurfaceOverrideMaterial(0, GrassMaterial);
 		body.AddChild(meshInstance);
 
-		// CreateTrimeshShape()가 만드는 ConcavePolygonShape3D는 기본적으로 삼각형 감김
-		// 순서로 정해지는 한쪽 면에서만 충돌을 잡는다(특히 Jolt Physics). winding을 손으로
-		// 검산했지만 이 환경에서 시각 확인이 불가능해 확신할 수 없었고, 실제로 플레이어가
-		// 지형을 뚫고 무한히 떨어지는 버그로 확인됐다 — BackfaceCollision을 켜서 양면 모두
-		// 충돌하게 만들어 winding에 상관없이 항상 막히도록 한다.
+		// CreateTrimeshShape()가 만드는 ConcavePolygonShape3D는 삼각형 감김 순서로 정해지는
+		// 한쪽 면에서만 충돌을 잡는다(특히 Jolt Physics) — BackfaceCollision을 켜서 양면
+		// 모두 충돌하게 만들어 winding에 상관없이 항상 막히도록 한다.
 		var trimeshShape = mesh.CreateTrimeshShape();
 		if (trimeshShape is ConcavePolygonShape3D concaveShape)
 			concaveShape.BackfaceCollision = true;
@@ -336,11 +290,9 @@ public partial class ProceduralArena : Node3D
 	private static Vector3 CellVertex(int xi, int zi, float min, float step, float[,] heights) =>
 		new(min + xi * step, heights[xi, zi], min + zi * step);
 
-	/// <summary>격자로 HeightField.SampleHeight를 훑어 "평지"(나무와 같은 기준 —
-	/// BlackAltarMaxSlope 이하 경사, 절벽 경계에서 BlackAltarCliffMargin 이상 떨어짐,
-	/// 아레나 경계에서 BlackAltarBoundaryMargin 이상 안쪽) 중 가장 높은 지점을 찾고,
-	/// 거기에 BlackAltarScene(기본 res://scenes/black_altar.tscn)을 소환한다.
-	/// TerrainHeightField에 "가장 높은 점" 조회가 따로 없어서 여기서 직접 스캔한다.</summary>
+	/// <summary>격자로 HeightField.SampleHeight를 훑어 "평지"(BlackAltarMaxSlope 이하
+	/// 경사, 절벽/아레나 경계에서 각각 마진 이상 떨어짐) 중 가장 높은 지점을 찾고,
+	/// 거기에 BlackAltarScene(기본 res://scenes/black_altar.tscn)을 소환한다.</summary>
 	private void SpawnBlackAltar()
 	{
 		var scene = BlackAltarScene ?? GD.Load<PackedScene>("res://scenes/black_altar.tscn");
@@ -414,9 +366,8 @@ public partial class ProceduralArena : Node3D
 		return CliffColor;
 	}
 
-	/// <summary>정점 색 가중 평균(BuildTerrain)에서 이 색이 얼마나 "이길지" — 잔디는
-	/// 어디에나 있는 기본값이라 가중치를 낮게, 흙길/절벽은 정보량이 많은(드물지만
-	/// 중요한) 색이라 높게 잡아서, 섞이는 경계에서도 이쪽 색이 더 진하게 남는다.</summary>
+	/// <summary>정점 색 가중 평균에서 이 색이 얼마나 우세하게 반영될지 — 잔디는 흔한
+	/// 기본값이라 낮게, 흙길/절벽은 드물지만 중요해서 높게 잡는다.</summary>
 	private float ColorBlendWeight(Color color)
 	{
 		if (color == CliffColor) return 3f;
@@ -453,18 +404,16 @@ public partial class ProceduralArena : Node3D
 		body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
 	}
 
-	/// <summary>충돌 반경(장애물 회피/스폰 검증 기준, ArenaPathGrid)에 곱하는 배율이 아니라
-	/// 나무 "그림" 자체를 더 크게 그리는 배율 — 콜리전(CylinderShape3D)은 그대로 두고
-	/// 시각적으로만 2배 키운다(사용자 요청, 3배는 너무 커서 축소). 밑동은 계속 지면에
-	/// 붙어있어야 하므로 나무가 위로만 자라난 것처럼 보이도록 스프라이트를 그만큼 위로
-	/// 올린다(BuildObstacles 참고).</summary>
+	/// <summary>나무 "그림" 자체를 콜리전(CylinderShape3D)과 별개로 더 크게 그리는
+	/// 시각 전용 배율 — 밑동이 지면에 붙어있도록 그만큼 위로 올려 그린다(BuildObstacles
+	/// 참고).</summary>
 	private const float TreeVisualScale = 2f;
 
-	/// <summary>장애물은 나무 빌보드 스프라이트로 그리고, 충돌은 예전 원통 메쉬와 같은
-	/// 크기의 보이지 않는 CylinderShape3D로 그대로 유지한다(시각과 충돌을 분리) — 스폰
-	/// 검증(ArenaPathGrid)이나 장애물 회피 판정은 이 반경 기준 그대로라 바뀌는 게 없다.
-	/// 스프라이트 세로 크기(PixelSize)는 예전 원통 높이(radius*2.2)에 TreeVisualScale을
-	/// 곱해서 정하고, 밑동이 지면에서 뜨지 않도록 그만큼 위로 옮겨 붙인다.</summary>
+	/// <summary>장애물은 나무 빌보드 스프라이트로 그리고, 충돌은 보이지 않는
+	/// CylinderShape3D로 별도 유지한다(시각과 충돌 분리, 스폰 검증/회피 판정은 반경
+	/// 기준 그대로). 스프라이트 세로 크기(PixelSize)는 원통 높이(radius*2.2)에
+	/// TreeVisualScale을 곱해 정하고, 밑동이 지면에서 뜨지 않도록 그만큼 위로 옮겨
+	/// 붙인다.</summary>
 	private void BuildObstacles(List<ObstaclePlacement> obstacles)
 	{
 		var container = new Node3D { Name = "Obstacles" };

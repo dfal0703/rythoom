@@ -1,10 +1,9 @@
 namespace Rythoom.Core.Combat;
 
 /// <summary>
-/// 재발동마다 단계가 오르고 지속시간이 갱신되는 중첩형 스킬 버프의 순수 로직(예:
-/// 산탄총 "산탄 강화" — 2026-08-14 사용자 요청: 지속시간 안에 다시 발동하면 단계
-/// 상승). Godot에 의존하지 않는다 — 실제 시간 소스(Conductor.SongPositionSeconds 등)는
-/// Adapter가 매 호출마다 nowSeconds로 주입한다(자체 타이머를 들고 있지 않음).
+/// 재발동마다 단계가 오르고 지속시간이 갱신되는 중첩형 스킬 버프(예: 산탄총 "산탄
+/// 강화"). Godot에 의존하지 않는다 — 실제 시간 소스는 Adapter가 매 호출마다
+/// nowSeconds로 주입한다(자체 타이머 없음).
 /// </summary>
 public sealed class StackingSkillBuff
 {

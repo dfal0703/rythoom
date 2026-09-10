@@ -4,11 +4,9 @@ using Rythoom.Adapter.Player;
 namespace Rythoom.Adapter.UI;
 
 /// <summary>
-/// 몬스터와 접촉해 데미지를 받으면(PlayerHealth.Damaged) 화면 전체가 빨갛게 잠깐
-/// 점등한다(2026-08-18 사용자 요청: "몬스터 유형의 유닛과 충돌시 화면이 빨간색으로
-/// 점등"). PlayerHurtZone은 이 UI를 전혀 모르고 PlayerHealth.TakeDamage만
-/// 부르므로, 나중에 다른 피해원이 생겨도(예: 보스 공격) PlayerHealth를 거치기만
-/// 하면 자동으로 화면이 번쩍인다.
+/// 피해를 받으면(PlayerHealth.Damaged) 화면 전체가 빨갛게 잠깐 점등한다. 피해원과
+/// 무관하게 PlayerHealth.Damaged 하나만 구독하므로 어떤 피해원이 추가돼도 자동으로
+/// 동작한다.
 /// </summary>
 public partial class ScreenFlash : Control
 {

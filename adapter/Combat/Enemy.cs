@@ -7,39 +7,19 @@ namespace Rythoom.Adapter.Combat;
 
 /// <summary>
 /// 오픈 아레나에 스폰되는 적. 피격 반응(스쿼시 애니메이션, 데미지 숫자, damageable
-/// 그룹 등록)은 SandbagDummy와 동일한 방식을 그대로 따른다 — 차이는 체력이 있어서
-/// 다 닳으면 죽고, 가만히 서 있는 대신 플레이어를 향해 걸어간다는 점.
+/// 그룹 등록)은 SandbagDummy와 같은 방식을 따르되, 체력이 있어 다 닳으면 죽고
+/// 플레이어를 향해 걸어간다는 점이 다르다.
 ///
-/// 예전엔 ArenaPathGrid(Core.Pathfinding.GridAStar)로 일정 주기마다 플레이어까지의
-/// 경로를 다시 찾아 웨이포인트를 따라갔지만(2026-08-12), 지형 고저차 때문에 A*가
-/// 경사를 우회하려다 오히려 부자연스럽게 도는 문제가 있어 제거했다(2026-08-13). 이후
-/// 한동안은 지형과 물리적으로 아예 충돌하지 않고 TerrainHeightField.SampleHeight로 매
-/// 프레임 직접 높이를 스냅하는 방식을 썼는데, "메쉬를 무시하고 움직인다"는 피드백을
-/// 계속 받았다.
-///
-/// **물리 기반 + 이중 안전망(2026-08-13 최종)** — CollisionMask에 지형 레이어를 다시
-/// 포함시키고 FloorMaxAngle을 관대하게(기본 85도) 잡아서 실제 지형 메쉬 위를 걷고
-/// MoveAndSlide가 경사를 타고 오르내리게 한다. 다만 첫 시도(순수 물리만)를 헤드리스로
-/// 몇 초 이상 실제 돌려보니, Jolt가 가파른 콘케이브 트라이메시에서 드물게 바닥 접촉을
-/// 완전히 잃고 다시는 안 붙는 채로 끝없이 자유낙하하는 버그가 나왔다(정확한 메커니즘은
-/// 시각 디버깅 없이 확정 못했지만, 가파른/얇은 삼각형을 스치는 터널링 계열로 추정) —
-/// 그래서 순수 물리 하나만 믿지 않고 안전망을 두 겹 더 둔다:
-/// 1) TerminalFallSpeed — Velocity.Y가 이 이하로는 못 내려가게 매 프레임 잘라낸다.
-///    is_on_floor()가 false로 잘못 보고되는 동안(실제로는 자리에 붙들려 있는데도)
-///    중력이 계속 누적되는 경우가 있어서, 상한이 없으면 방치된 몬스터의 속도가
-///    무한정 커져 언젠가 한 프레임 이동 거리(속도×delta)가 지형을 스치듯 뚫고
-///    지나갈 만큼 커질 위험이 있다 — 그걸 원천 차단.
-/// 2) RecoverIfFallenThroughTerrain — 실제 위치가 그 지점의 진짜 지면 높이
-///    (TerrainHeightField.SampleHeight, 지형 메쉬 생성에 쓴 것과 같은 함수라 항상
-///    일치)보다 FallRecoveryThreshold 이상 아래로 벌어지면 — 정상적인 물리 상태에서는
-///    절대 이렇게까지 벌어질 일이 없으므로(경사를 타고 내려가는 정상 이동도 이
-///    함수값을 거의 그대로 따라감) — 즉시 그 지면 높이로 되돌리고 수직 속도를 0으로
-///    죽인다.
-/// 둘 다 평소엔 전혀 개입하지 않고, 물리가 실패했을 때만 조용히 붙잡아준다. 헤드리스로
-/// 15000프레임(약 4분) 실측한 결과, onFloor()가 잘못 false로 보고되는 사례 자체는
-/// 여전히 종종 나오지만(전체 샘플의 1~2%) 실제 Y 위치가 지면보다 최대 3.7m 이상
-/// 벌어진 적은 없었다(안전망 없이는 -20000m 이상까지 떨어졌었음) — 재시도 시 반드시
-/// 헤드리스로 몇 초 이상 onFloor()/속도/위치를 찍어 검증할 것.
+/// 물리 기반 이동 + 이중 안전망 — CollisionMask에 지형 레이어를 포함하고
+/// FloorMaxAngle을 관대하게(기본 85도) 잡아 실제 지형 메쉬 위를 걷고 MoveAndSlide로
+/// 경사를 타고 오르내린다. Jolt가 가파른 콘케이브 트라이메시에서 드물게 바닥 접촉을
+/// 잃고 자유낙하하는 경우에 대비해 안전망을 두 겹 둔다:
+/// 1) TerminalFallSpeed — Velocity.Y 하한을 매 프레임 잘라 속도가 무한정 커지는
+///    것을 막는다.
+/// 2) RecoverIfFallenThroughTerrain — 실제 위치가 그 지점의 진짜 지면 높이보다
+///    FallRecoveryThreshold 이상 아래로 벌어지면 즉시 지면으로 복구하고 수직
+///    속도를 0으로 만든다.
+/// 둘 다 평소엔 개입하지 않고 물리가 실패했을 때만 조용히 붙잡아준다.
 ///
 /// CharacterBody3D인 이유: Projectile/TickDamageEffect의 피격 판정(Area3D가
 /// PhysicsBody3D를 감지)에 걸리려면 StaticBody가 아니라 실제로 움직이는 바디여야 하고,
@@ -48,10 +28,9 @@ namespace Rythoom.Adapter.Combat;
 public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 {
     private static readonly Texture2D GoblinTexture = GD.Load<Texture2D>("res://resources/sprite/enemy/goblin_sprite.png");
-    /// <summary>"재앙의 군단" 전용 흑백 스프라이트(2026-08-18 사용자 요청: "스프라이트는
-    /// 기존 몬스터의 흑백으로만 된 버전이야. (너가 직접 바꿔줘)") — 새 에셋 없이
-    /// GoblinTexture를 런타임에 한 번 흑백으로 변환해서 재사용한다(정적 필드라 텍스처당
-    /// 딱 한 번만 계산됨).</summary>
+    /// <summary>"재앙의 군단" 전용 흑백 스프라이트 — 새 에셋 없이 GoblinTexture를
+    /// 런타임에 한 번 흑백으로 변환해서 재사용한다(정적 필드라 텍스처당 딱 한 번만
+    /// 계산됨).</summary>
     private static readonly Texture2D LegionGoblinTexture = BuildGrayscaleTexture(GoblinTexture);
 
     /// <summary>Texture2D의 픽셀을 휘도(표준 Rec.601 가중치) 기준으로 흑백 변환한
@@ -75,49 +54,33 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
     }
 
     [Export] public NodePath IconPath = "Icon";
-    /// <summary>아이콘이 카메라를 향해 회전하는 최대 속도(도/초) — 2026-08-18 사용자
-    /// 요청: "빌보드 형식의 오브젝트들 y축 피벗 전환에 제한 수치 두기(더 자연스럽게
-    /// 되기 용도)" — 유닛(Enemy) 얘기였다고 재확인. 네이티브 Enabled 빌보드(카메라가
-    /// 움직이면 셰이더가 매 프레임 즉시 정확한 각도로 맞춤) 대신 Billboard를
-    /// Disabled로 두고 SetupIcon 이후 매 물리 프레임 SpriteBillboard.
-    /// RotateTowardCamera로 이 속도 상한을 걸며 직접 갱신한다 — 카메라가 몬스터
-    /// 옆을 스치듯 지나가도 살짝 뒤처지며 부드럽게 따라온다. Y축(좌우)만이 아니라
-    /// 상하 기울임까지 같이 제한한다 — Y축만 돌리고 상하를 아예 안 건드리면 카메라
-    /// 높이가 다를 때 스프라이트가 찌그러져 "누워있는 것처럼" 보이는 문제가
-    /// 있었다(재수정 이력, SpriteBillboard.RotateTowardCamera 참고).</summary>
+    /// <summary>아이콘이 카메라를 향해 회전하는 최대 속도(도/초) — Billboard를
+    /// Disabled로 두고 매 물리 프레임 SpriteBillboard.RotateTowardCamera로 이 속도
+    /// 상한을 걸며 직접 갱신한다(카메라가 스치듯 지나가도 살짝 뒤처지며 따라옴).
+    /// Y축(좌우)뿐 아니라 상하 기울임까지 같이 제한해야 카메라 높이가 다를 때
+    /// 스프라이트가 찌그러지지 않는다.</summary>
     [Export] public float IconBillboardMaxDegreesPerSecond = 240f;
     [Export] public float SquashDuration = 0.06f;
     [Export] public float RecoverDuration = 0.24f;
 
-    /// <summary>사망 연출(2026-08-18 사용자 요청: "몬스터 사망시 빨개지면서 뒤로
-    /// 넘어가는 듯한 모션 후에 사라지게 해줘.(빠르게)") — 빌보드 스프라이트는
-    /// 카메라를 향하도록 방향이 매 프레임 강제로 재계산되지만, 화면과 수직인 축
-    /// (로컬 Z, 롤)으로의 회전은 billboard 셰이더가 건드리지 않고 그대로 반영된다
-    /// — 이 특성을 이용해 몸체 전체를 로컬 Z축으로 넘어뜨린다. 어느 각도에서
-    /// 봤든 항상 정확히 "카메라 반대쪽(뒤)"으로 쓰러지는 진짜 3D 낙하는 아니지만
-    /// (빌보드라 원천적으로 불가능), 빨간 틴트 + 빠른 회전 + 가라앉음을 함께 주면
-    /// "쓰러져 죽는다"는 인상은 충분히 준다.</summary>
-    // 2026-08-18 재수정: "죽는 모션 너무 안보이니 좀만 느리게 해줘"(Tint 0.12→0.16,
-    // Fall 0.22→0.38) → "사망 모션 진짜 조금만 더 길게"(Tint 0.16→0.2, Fall 0.38→0.5).
+    /// <summary>사망 연출 — 빌보드 스프라이트는 카메라를 향해 매 프레임 방향이
+    /// 재계산되지만, 화면과 수직인 축(로컬 Z, 롤)으로의 회전은 billboard 셰이더가
+    /// 건드리지 않고 그대로 반영된다 — 이 특성을 이용해 몸체 전체를 로컬 Z축으로
+    /// 넘어뜨린다. 항상 정확히 카메라 반대쪽으로 쓰러지는 진짜 3D 낙하는 아니지만,
+    /// 빨간 틴트 + 회전 + 가라앉음을 함께 주면 "쓰러져 죽는다"는 인상은 충분히
+    /// 준다.</summary>
     [Export] public Color DeathTintColor = new(0.85f, 0.15f, 0.15f, 1f);
     [Export] public float DeathTintDuration = 0.2f;
     [Export] public float DeathFallDegrees = 85f;
     [Export] public float DeathFallDuration = 0.5f;
     [Export] public float DeathSinkDistance = 0.3f;
 
-    /// <summary>"재앙의 군단" 전용 검은색 오오라(2026-08-18 사용자 요청: "재앙의
-    /// 군단은 검은색 오오라가 발산되게 해줘") — DarkVariant일 때만 보이고, 나머지
-    /// 몬스터는 이 노드가 항상 숨겨진 채로 남아 있다. 별도 파티클/텍스처 없이
-    /// enemy.tscn의 반투명 검은 구체 하나를 스케일/알파로 숨쉬듯 부풀렸다 줄이는
-    /// 방식(BlackAltar.OnBossAltarReady의 사인파 펄스와 같은 기법)으로 "발산되는"
-    /// 느낌을 낸다.
-    ///
-    /// 성능 수정(2026-08-18, "재앙의 군단 소환되고 시간 지나면 렉 심해짐" 근본 원인
-    /// 중 하나): enemy.tscn의 오라 SphereMesh가 cull_mode=Disabled(양면 렌더링)라
-    /// 반투명 구체 하나당 프래그먼트 셰이딩이 2배였다 — 재앙의 군단 여러 마리가
-    /// 겹치면 그만큼 오버드로우가 누적됨. 기본값(Back, 단면)으로 되돌리고 구체
-    /// 세그먼트(radial_segments/rings)도 32/16 → 16/8로 낮췄다 — 흐릿한 반투명
-    /// 오라라 이 정도 디테일 차이는 시각적으로 거의 안 보인다.</summary>
+    /// <summary>"재앙의 군단" 전용 검은색 오오라 — DarkVariant일 때만 보이고 나머지
+    /// 몬스터는 항상 숨겨진 채로 남는다. 별도 파티클/텍스처 없이 enemy.tscn의
+    /// 반투명 검은 구체를 스케일/알파로 숨쉬듯 부풀렸다 줄이는 방식(BlackAltar.
+    /// OnBossAltarReady와 같은 사인파 펄스 기법)으로 "발산되는" 느낌을 낸다. 오라
+    /// SphereMesh는 단면 렌더링(cull_mode=Back)에 낮은 세그먼트(16/8)를 써서 여러
+    /// 마리가 겹쳐도 오버드로우가 크지 않다.</summary>
     [Export] public NodePath AuraPath = "Aura";
     [Export] public float AuraPulseHz = 0.6f;
     [Export] public float AuraBaseScale = 1.0f;

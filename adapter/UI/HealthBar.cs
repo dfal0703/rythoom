@@ -4,12 +4,10 @@ using Rythoom.Adapter.Player;
 namespace Rythoom.Adapter.UI;
 
 /// <summary>
-/// 플레이어 체력바 — 좌상단, 악보(SheetMusicPanel) 바로 위(2026-08-18 사용자 요청:
-/// "악보 위치를 조금 내리고 체력 UI를 그 위로 올려줘"). BuffBar/BattleObjectiveHud와
-/// 달리 실시간으로 줄어드는 카운트다운을 표시하는 게 아니라 체력이 실제로 바뀔 때만
+/// 플레이어 체력바 — 좌상단, 악보(SheetMusicPanel) 바로 위. BuffBar/
+/// BattleObjectiveHud와 달리 실시간 카운트다운이 아니라 체력이 실제로 바뀔 때만
 /// 값이 변하므로, 매 프레임 QueueRedraw 대신 PlayerHealth.HealthChanged 시그널에만
-/// 반응한다(2026-08-18 리팩토링, SheetMusicPanel과 같은 이벤트 기반 패턴 — 순수
-/// 최적화, 표시 내용/모양은 그대로).
+/// 반응한다(SheetMusicPanel과 같은 이벤트 기반 패턴).
 /// </summary>
 public partial class HealthBar : Control
 {

@@ -9,19 +9,13 @@ namespace Rythoom.Adapter.Autoload;
 /// 입력을 계속 받는다. 타이틀 화면(GameFlowState.Title)에서는 개입하지 않음 — 타이틀은
 /// 자체 Menu 버튼으로 OptionsPanel(scenes/options_panel.tscn)을 직접 연다.
 ///
-/// pause_menu.tscn의 CanvasLayer.layer=100(2026-08-18 사용자 요청: "esc로 메뉴 키면,
-/// 다른 화면들에 가려져") — player.tscn의 CombatHud, NoticeCenter 등 다른 CanvasLayer가
-/// 전부 기본값(1)이라 트리에 나중에 들어오는 쪽(플레이어 씬이 Autoload보다 늦게
-/// 인스턴스화됨)이 그냥 위에 그려져버렸다. 높은 layer 값으로 항상 최상단에 고정하면,
-/// MenuRoot 안의 전체화면 Dim(반투명 검정 ColorRect)이 그제야 실제로 다른 화면들을
-/// 덮어 어둡게 만든다 — 별도 "다른 화면 어둡게" 로직이 필요 없다.
+/// CanvasLayer.layer=100으로 다른 화면(CombatHud, NoticeCenter 등, 전부 기본값 1)보다
+/// 항상 위에 그려지게 고정 — MenuRoot의 전체화면 Dim이 다른 화면들을 실제로 덮어야
+/// 하므로 필요하다.
 ///
-/// "키 가이드" 버튼(2026-08-18 사용자 요청: "지금 스킬 가이드의 내용들은 전부
-/// 메뉴에서의 키 가이드 항목 새로 추가해서 거기에 넣어") — OptionsPanel과 똑같은
-/// 오버레이 열기/닫기 패턴(OptionsPanelOverlay)을 쓰고 싶었지만 그 클래스가
-/// OptionsPanel 타입 하나에 고정돼 있어서(TitleScreen과 공유하는 용도로만 설계됨),
-/// KeyGuidePanel은 이 클래스 안에 직접 열기/닫기를 구현했다 — 굳이 제네릭으로
-/// 일반화할 만큼 재사용처가 많지 않아서(PauseMenu 하나뿐) 중복을 감수.
+/// 키 가이드 패널은 OptionsPanelOverlay(OptionsPanel 전용으로 고정된 제네릭 패턴)를
+/// 재사용하지 않고 이 클래스 안에 직접 열기/닫기를 구현했다 — 재사용처가 이거
+/// 하나뿐이라 일반화 비용이 안 맞음.
 /// </summary>
 public partial class PauseMenu : CanvasLayer
 {

@@ -4,16 +4,13 @@ using Rythoom.Adapter.Player;
 namespace Rythoom.Adapter.UI;
 
 /// <summary>
-/// 조준선(Reticle) 오른쪽에 뜨는 상호작용 안내창(2026-08-18 사용자 요청: "조준선
-/// 오른쪽 부분에, 상호작용 창이 활성화 됨 ... '오브젝트 이름' 줄바꿈 후
-/// '상호작용 - F키' 라고 써져있는 창"). PlayerInteraction.CurrentTarget을 매 프레임
-/// 폴링해서 이름 + "상호작용 - F키" 두 줄을 보여주고, StatusLabel이 있는 대상(예:
-/// 활성화 전엔 "비활성화됨"인 보스 제단)이면 세 번째 줄까지 보여준다.
+/// 조준선(Reticle) 오른쪽에 뜨는 상호작용 안내창. PlayerInteraction.CurrentTarget을
+/// 매 프레임 폴링해 이름 + "상호작용 - F키" 두 줄을 보여주고, StatusLabel이 있는
+/// 대상(예: 비활성 상태인 보스 제단)이면 세 번째 줄까지 보여준다.
 ///
-/// F를 눌렀을 때(PlayerInteraction.InteractionSucceeded/Denied) 안내창 배경이
-/// 초록/빨강으로 잠깐 점등한다(2026-08-18 사용자 요청: "상호작용 불가능한 상태에서
-/// 상호작용을 누르면 ... 붉은색으로 점등하고, 가능한 상황에서 누르면 ... 초록색으로
-/// 점등해") — SheetMusicPanel/RhythmRing의 콤보 성공/실패 플래시와 같은 Tween 방식.
+/// F 입력 결과(PlayerInteraction.InteractionSucceeded/Denied)에 따라 배경이
+/// 초록/빨강으로 잠깐 점등한다 — SheetMusicPanel/RhythmRing의 콤보 판정 플래시와
+/// 같은 Tween 방식.
 /// </summary>
 public partial class InteractionPrompt : Control
 {

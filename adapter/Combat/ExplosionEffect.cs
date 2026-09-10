@@ -3,10 +3,9 @@ using Godot;
 namespace Rythoom.Adapter.Combat;
 
 /// <summary>
-/// 폭발 시 잠깐 커졌다 사라지는 구형 플래시 이펙트(2026-08-14 사용자 요청: "폭발하는
-/// 이펙트도 있었으면 좋겠어") — HitSquashEffect처럼 Tween 하나로 표현한다(별도
-/// 파티클 시스템 없이). ShotgunMine.Detonate가 폭발 위치에 스폰하고 SetRadius로
-/// 실제 폭발 반경만큼 크기를 맞춘 뒤 바로 손을 뗀다(자기 스스로 사라짐).
+/// 폭발 시 잠깐 커졌다 사라지는 구형 플래시 이펙트 — 별도 파티클 시스템 없이 Tween
+/// 하나로 표현한다. ShotgunMine.Detonate가 폭발 위치에 스폰하고 SetRadius로 실제
+/// 폭발 반경만큼 크기를 맞춘 뒤 손을 뗀다(자기 스스로 사라짐).
 /// </summary>
 public partial class ExplosionEffect : Node3D
 {

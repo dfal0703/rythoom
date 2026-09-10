@@ -5,28 +5,16 @@ namespace Rythoom.Adapter.Autoload;
 
 /// <summary>
 /// Autoload 싱글톤. 배경음악 유무와 무관하게 리듬이 스스로 계속 도는 시계 —
-/// Time.GetTicksUsec()(엔진 절대 시계, Play() 시점 기준 경과 시간)를 매 프레임 새로
-/// 읽어 ConductorCore(순수 로직)에 넘긴다. _Process(delta) 누적 방식은 프레임마다
-/// 드리프트가 쌓이므로 쓰지 않고, 매번 절대 경과 시간을 다시 계산한다.
+/// Time.GetTicksUsec()(엔진 절대 시계)를 매 프레임 새로 읽어 ConductorCore(순수
+/// 로직)에 넘긴다. 드리프트를 막기 위해 _Process(delta) 누적 대신 매번 절대 경과
+/// 시간을 다시 계산한다. MusicPlayer는 있으면 같이 재생되는 부가 효과일 뿐이고,
+/// 리듬 진행 자체는 오디오 유무와 무관하게 계속 돈다.
 ///
-/// 예전엔 AudioStreamPlayer의 실제 재생 위치(AudioServer 기준)로 동기화했는데, 곡이
-/// 미할당이거나(TODO) 루프 없이 끝나버리면 재생 위치가 멈춰서 리듬 전체가 같이
-/// 멈추는 문제가 있었다. 지금은 오디오를 리듬의 "동기화 기준"이 아니라 있으면 같이
-/// 트는 부가 효과로만 다룬다 — MusicPlayer가 없거나 곡이 없어도 리듬은 계속 돈다.
-///
-/// 버그 수정(2026-08-18, "여전히 일시정지 중에 버프 시간 흐른다" — 리팩토링 지시
-/// "일시정지는 모든 시간의 흐름이 멈추어야 해"가 놓친 마지막 시계): SongPositionSeconds =
-/// NowSeconds() - _startSeconds 공식은 Conductor가 Pausable(기본값)이라 일시정지 중엔
-/// _PhysicsProcess 자체가 안 불려서 "흐르는 것처럼 보이지"는 않지만, _startSeconds가
-/// 일시정지로 멈춰있던 실제 시간만큼 보정되지 않으므로 재개하는 순간 그 구간 전체가
-/// 한 번에 "훅" 앞으로 뛴다 — 결과적으로 화면엔 안 보여도 일시정지 시간만큼 그대로
-/// 소진된다. SongPositionSeconds를 쓰는 모든 것(BuffTracker의 모든 버프 지속시간,
-/// AmmoMagazine 산탄 재장전/과열, SkillCaster의 산탄 난사 자동발사 간격/차지 시간,
-/// Conductor 자신의 마디/박자 판정까지)이 전부 이 하나의 시계를 공유하므로 전부 같이
-/// 영향을 받았다. 델타 누적으로 바꾸면(GameManager/NoticeCenter처럼) 클래스 설명대로
-/// 드리프트가 다시 쌓이므로, 대신 ProcessMode=Always로 일시정지 중에도 계속 불리게
-/// 하고 "일시정지 시작 시각"을 기록해뒀다가 재개하는 순간 그동안 흐른 실제 시간만큼
-/// _startSeconds를 밀어서 SongPositionSeconds가 점프 없이 그대로 이어지게 한다.
+/// SongPositionSeconds = NowSeconds() - _startSeconds 공식은 일시정지 보정이 필요하다
+/// — ProcessMode=Always로 일시정지 중에도 계속 불리게 하고, 일시정지 시작 시각을
+/// 기록해뒀다가 재개 시 그 구간만큼 _startSeconds를 밀어서 점프 없이 이어지게 한다.
+/// SongPositionSeconds는 BuffTracker/AmmoMagazine/SkillCaster/마디·박자 판정까지 전부
+/// 공유하는 단일 시계라 이 보정이 전부에 함께 적용된다.
 /// </summary>
 public partial class Conductor : Node
 {

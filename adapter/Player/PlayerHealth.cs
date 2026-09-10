@@ -2,18 +2,10 @@ using Godot;
 
 namespace Rythoom.Adapter.Player;
 
-/// <summary>
-/// 플레이어 체력(2026-08-18 사용자 요청: "체력과 게임 목표 만들거야. 기본 체력은
-/// 100"). 지금은 몬스터와 몸으로 부딪히는 접촉 데미지(PlayerHurtZone)가 유일한
-/// 피해원이다.
-///
-/// 2026-08-18 재수정: "체력 0이하 되었을때 게임 정지 후 사망 연출 추가해주고" —
-/// 체력이 0에 처음 도달하는 그 순간에만 Died를 한 번 발신한다(IsDead로 중복 방지
-/// — TakeDamage 맨 위의 가드(CurrentHealth <= 0.0이면 조기 반환) 때문에 그 다음
-/// 호출부터는 이 메서드 자체가 아예 실행되지 않으니 사실 이중 방어지만, 안전하게
-/// 남겨둔다). 실제 사망 화면/일시정지는 DeathScreen(adapter/UI)이 이 신호를
-/// 구독해서 처리 — 여기는 순수하게 체력 상태만 관리한다.
-/// </summary>
+/// <summary>플레이어 체력 관리. 현재 유일한 피해원은 몬스터 접촉 데미지
+/// (PlayerHurtZone). 체력이 0 이하로 떨어지는 순간에만 Died를 한 번 발신하고
+/// (IsDead로 중복 방지), 실제 사망 화면/일시정지 처리는 DeathScreen이 이 신호를
+/// 구독해서 담당한다 — 여기는 체력 상태만 관리한다.</summary>
 public partial class PlayerHealth : Node
 {
     [Export] public double MaxHealth = 100.0;

@@ -6,55 +6,36 @@ using Rythoom.Core.Rhythm;
 
 namespace Rythoom.Adapter.Player;
 
-/// <summary>
-/// InputBuffer(Autoload)가 감지한 클릭 시그널을 받아 눈금(정박/엇박)에서 벗어난
-/// 정도로 등급(Perfect/Great/Miss — 2026-08-14 재수정: "good를 없애자"로 Good 폐지)을
-/// 매기고, 그 등급에 따라 두 갈래로 처리한다.
+/// <summary>InputBuffer(Autoload)의 클릭 시그널을 받아 눈금(정박/엇박) 대비 오차로
+/// 등급(Perfect/Great/Miss)을 매기고 SkillCaster로 넘긴다.
 ///
-/// 판정창은 고정 ms가 아니라 BPM 비례(SlotTimingWindow.FromBeatRatios, 눈금 간
-/// 최대 도달 가능 오차에 대한 비율)로 정한다 — 무기 BPM이 올라갈수록(예: 레이저건)
-/// 눈금 간격이 좁아지는데 고정 ms를 쓰면 그 간격보다 판정창이 넓어져 Miss가
-/// 원천적으로 안 나오는 무기가 생길 수 있어서다.
+/// 판정창은 고정 ms가 아니라 BPM 비례(SlotTimingWindow.FromBeatRatios)로 정한다 —
+/// 무기 BPM이 올라갈수록 눈금 간격이 좁아지므로, 고정 ms를 쓰면 그 간격보다 판정창이
+/// 넓어져 Miss가 원천적으로 안 나오는 무기가 생길 수 있다.
 ///
-/// 2026-08-14(2차) 사용자 요청: "판정 상관없이 아무때나 눌러도 발사, 대신 판정에
-/// 가까울수록 데미지 배율이 높아짐" — 그래서 등급이 Miss여도 공격 자체는 항상
-/// 나간다(발사를 막는 게 아니라 SkillCaster에 grade를 그대로 넘겨서
-/// DamageCalculator.GradeDamageMultiplier로 데미지만 줄인다). 등급은 여전히 매겨서
-/// JudgmentMade로 내보내고(리듬 UI 피드백용), _measureInputs 기록(콤보 재활성화용
-/// 준비물)에도 여전히 쓴다 — "발사 여부"만 등급과 무관해졌을 뿐이다.
+/// 등급은 발사 여부를 막지 않는다 — Miss여도 공격은 항상 나가고, grade는
+/// DamageCalculator.GradeDamageMultiplier로 데미지에만 반영된다. 등급 자체는
+/// JudgmentMade로 내보내(리듬 UI 피드백용) _measureInputs 콤보 기록에도 쓴다.
 ///
-/// 예전엔 왼손/오른손에 각각 원소를 들고 좌/우클릭이 대칭적으로 그 손의 원소를
-/// 쏘는 "양손" 개념이었는데, 이제 장비가 하나뿐이라(2026-08-14 사용자 요청, 제안서
-/// 기준) 좌/우클릭이 비대칭 역할을 맡는다:
-/// 1) 좌클릭(기본 공격, 단일 노트): 누르는 즉시 판정하고, 등급과 무관하게 그 자리에서
-///    바로 장착 무기의 기본 공격을 발동한다(OnBasicAttackPressed). 예전과 달리 정박
-///    (0/1/2/3)만 노리는 제한도 없다 — 콤보가 엇박 눈금을 따로 예약해둘 필요가
-///    없어졌기 때문에 8눈금 전부가 기본 공격 대상이다.
-/// 2) 우클릭(차지 공격, 롱노트): 누르고 있는 동안이 곧 차지고, 뗄 때(또는 마디가
-///    끝날 때) 실제로 얼마나 오래 눌렀는지를 본다(OnChargeAttackReleased/
-///    EndChargeIfInProgress) — MinHoldRatio보다 짧게 누르고 떼면 차지가 미완성으로
-///    그냥 무산된다(이건 판정 등급이 아니라 "충분히 차지했는지"의 문제라 여전히
-///    발사를 막는다). 그 문턱만 넘기면 등급과 무관하게 항상 발사되고, 등급은
-///    데미지 배율에만 반영된다.
+/// 좌클릭(기본 공격, 단일 노트)과 우클릭(차지 공격, 롱노트)은 비대칭 역할을 맡는다:
+/// 1) 좌클릭: 누르는 즉시 가장 가까운 눈금에서 판정하고, 등급과 무관하게 바로
+///    기본 공격을 발동한다(OnBasicAttackPressed). 8눈금 전부가 대상.
+/// 2) 우클릭: 누르고 있는 동안이 차지고, 뗄 때(또는 마디 끝) 실제로 얼마나 오래
+///    눌렀는지를 본다(OnChargeAttackReleased/EndChargeIfInProgress) —
+///    MinHoldRatio보다 짧으면 차지 자체가 미완성으로 무산된다(발사를 막는 유일한
+///    경우 — 등급 문제가 아니라 "충분히 차지했는지"의 문제). 문턱만 넘기면 등급과
+///    무관하게 항상 발사되고, 등급은 데미지 배율에만 반영된다.
 ///
-/// 콤보는 예전에 왼손+오른손 원소 조합으로 SheetMusicLibrary를 조회해 발동했는데,
-/// 장비가 단일 무기가 되면서 그 조회 기준(원소 페어)이 사라졌다 — 그래서
-/// 2026-08-14부터 장착 무기 하나로 조회하는 WeaponSheetMusicLibrary를 대신 쓴다
-/// (OnMeasureTail). 원소 콤보 시절 인프라(매칭 알고리즘 SheetMusicMatcher.Match,
-/// 스킬 발동 경로 SkillCaster.TriggerSkill)는 그대로 재사용 — Match가 프리셋
-/// 타입 대신 Slots 목록을 받도록만 일반화해뒀다. 첫 무기 콤보는 산탄총의 "산탄
-/// 강화"(shotgun_boost) — 단일 → 롱 × 3 패턴을 마디 안에 정확히 맞추면 재발동마다
-/// 데미지 배율 단계가 오르는 중첩형 버프(SkillCaster의 StackingSkillBuff 참고).
-/// (2026-08-18 리팩토링: 옛 원소 콤보 자체 — fire_tornado/fire_aura/fire_laser와
-/// GameManager의 원소 로딩 — 는 WeaponSheetMusicLibrary 도입 이후 어떤 악보에서도
-/// 참조되지 않는 죽은 코드였음이 확인돼 완전히 제거함.)
+/// 콤보는 장착 무기 하나로 WeaponSheetMusicLibrary를 조회해 발동한다(OnMeasureTail).
+/// 매칭 알고리즘(SheetMusicMatcher.Match)과 스킬 발동 경로(SkillCaster.TriggerSkill)는
+/// Slots 목록만 받으면 되도록 일반화되어 있다. 무기 콤보 예시: 산탄총의 "산탄 강화"
+/// (shotgun_boost) — 단일 → 롱 × 3 패턴을 마디 안에 맞추면 재발동마다 데미지 배율
+/// 단계가 오르는 중첩형 버프(SkillCaster의 StackingSkillBuff 참고).
 ///
-/// "언제, 얼마나 잘 쳤는지" 판정/눈금 추적은 이 클래스가 맡고, "그래서 실제로
-/// 뭐가 나가는지"(투사체/스킬 이펙트 스폰, 데미지 계산)는 SkillCaster로 분리했다 —
-/// 판정 로직이 스킬별 스폰 디테일에 묻히지 않게 하기 위해서. Export로 노출된
-/// 씬/수치는 여전히 이 노드(인스펙터에서 튜닝하는 지점)에 두고, _Ready에서 값만
-/// 넘겨 SkillCaster를 구성한다.
-/// </summary>
+/// "언제, 얼마나 잘 쳤는지" 판정/눈금 추적은 이 클래스가, "그래서 실제로 뭐가
+/// 나가는지"(투사체/스킬 이펙트 스폰, 데미지 계산)는 SkillCaster가 맡는다 — 판정
+/// 로직이 스킬별 스폰 디테일에 묻히지 않게 분리했다. Export 수치는 이 노드에 두고
+/// _Ready에서 SkillCaster에 넘긴다.</summary>
 public partial class PlayerCombat : Node
 {
     [Export] public PackedScene? ProjectileScene;

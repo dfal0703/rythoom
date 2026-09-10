@@ -6,8 +6,8 @@ namespace Rythoom.Adapter.Lobby;
 /// <summary>
 /// 로비에서도 리듬 UI(RhythmRing)가 돌아가도록 Conductor를 켜둔다. 전투처럼 판정에
 /// 쓰이진 않지만, 제단에서 무기를 고를 때마다 실효 BPM(GameManager.ComputeEffectiveBpm,
-/// 무기마다 다름 — 2026-08-14 사용자 요청)이 바뀌는 걸 링 속도로 미리 보여줘서
-/// "이 무기면 이런 템포"를 감으로 느끼게 해준다.
+/// 무기마다 다름)이 바뀌는 걸 링 속도로 미리 보여줘서 "이 무기면 이런 템포"를
+/// 감으로 느끼게 해준다.
 /// </summary>
 public partial class LobbyRoot : Node3D
 {

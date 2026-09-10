@@ -5,26 +5,15 @@ using Rythoom.Adapter.Player;
 namespace Rythoom.Adapter.UI;
 
 /// <summary>
-/// 플레이어 체력이 0 이하가 되면 뜨는 사망 화면(2026-08-18 사용자 요청: "체력
-/// 0이하 되었을때 게임 정지 후 사망 연출 추가해주고, '타이틀로 이동' 버튼 눌러서
-/// 타이틀로 가게 해줘").
+/// 플레이어 체력이 0 이하가 되면 뜨는 사망 화면. PlayerHealth.Died를 구독해
+/// GetTree().Paused = true로 멈추고 마우스를 보이게 한다 — PauseMenu와 같은
+/// ProcessMode=Always 패턴이지만 ESC로는 안 닫힌다(사망은 되돌릴 수 없는 종료
+/// 상태라 "타이틀로 이동" 버튼만이 유일한 탈출구).
 ///
-/// PlayerHealth.Died를 구독해서 뜨는 순간 GetTree().Paused = true로 게임을
-/// 멈추고, 마우스를 보이게 해서 버튼을 누를 수 있게 한다 — PauseMenu와 같은 패턴
-/// (ProcessMode = Always라 일시정지 중에도 이 화면 자체와 버튼은 계속 입력을
-/// 받는다)이지만, ESC로는 안 닫힌다 — 사망은 되돌릴 수 있는 일시정지가 아니라
-/// 종료 상태라, 유일한 탈출구는 "타이틀로 이동" 버튼뿐이다.
-///
-/// "사망 연출"은 화면을 붉게 물들이는 Dim이 순간적으로 팍 뜨는 대신 짧게
-/// 페이드인되는 것으로 표현한다(FadeInDuration) — ComboFlash류의 알파 Tween과
-/// 같은 기법.
-///
-/// 2026-08-18 사용자 요청: "탄 발사하다가 사망후 바로 타이틀 돌아가기 버튼
-/// 눌러버릴 수 있으니. 잠시 스스륵하면서 사망하는 연출 후에 버튼 띄워줘. 버튼
-/// 나오는데에도 시간간격 조금 두고" — 사망 순간 마우스가 사격 중이던 위치 그대로
-/// 클릭이 이어질 수 있어, 그 클릭이 실수로 버튼을 눌러버리지 않도록 버튼을 처음엔
-/// 숨겨뒀다가(Visible=false라 그동안은 클릭 자체가 안 먹힘) Dim 페이드인이 끝난
-/// 뒤에도 ButtonDelaySeconds만큼 더 기다린 다음에야 페이드인하며 나타난다.
+/// 붉은 Dim을 즉시 띄우지 않고 짧게 페이드인한다(FadeInDuration, ComboFlash류와
+/// 같은 알파 Tween 기법). 사망 순간 사격 중이던 클릭이 그대로 이어져 버튼을
+/// 실수로 누르지 않도록, 버튼은 처음엔 숨겨뒀다가(Visible=false) Dim 페이드인 후
+/// ButtonDelaySeconds만큼 더 기다린 다음 페이드인하며 나타난다.
 /// </summary>
 public partial class DeathScreen : Control
 {

@@ -3,21 +3,11 @@ using Godot;
 namespace Rythoom.Adapter.Autoload;
 
 /// <summary>
-/// 좌/우클릭 입력을 감지해 무기 공격 시그널로 변환하는 Autoload. 이제 좌/우클릭은
-/// 서로 다른 손(원소)을 가리키지 않는다 — 장비가 하나뿐인 무기 개념으로 바뀌면서
-/// (2026-08-14 사용자 요청) 좌/우클릭은 같은 무기의 서로 다른 공격 방식이 됐다
-/// (제안서: 좌클릭=기본 공격/단일 노트, 우클릭=차지 공격/롱노트). 그래서 신호도
-/// 원소 ID 하나짜리 대칭 쌍이 아니라 버튼별로 의미가 다른 세 갈래로 나눴다 —
-/// 좌클릭은 누르는 순간 즉시 끝나고(BasicAttackPressed), 우클릭은 누르고 있는
-/// 동안이 곧 차지라 누름/뗌이 따로 있다(ChargeAttackPressed/Released).
-///
-/// 2026-08-18 재수정("상호작용 키" 통일, 사용자 요청) — 예전엔 제단 앞에 있으면
-/// 클릭이 전투 대신 무기 장착으로 라우팅됐지만(SetActiveAltar/ClearActiveAltar),
-/// 무기 제단이 IInteractable(F키 상호작용)로 옮겨가면서 그 라우팅이 더 이상
-/// 필요 없어져 제거했다 — 이제 클릭은 항상 전투 시그널이다.
-///
-/// R키는 재장전 요청(ReloadPressed, 2026-08-14 사용자 요청) — 지금은 산탄총만
-/// 반응한다(SkillCaster.RequestReload).
+/// 좌/우클릭·R키 입력을 감지해 무기 시그널로 변환하는 Autoload. 좌클릭은 기본
+/// 공격(누르는 즉시 끝, BasicAttackPressed), 우클릭은 차지 공격(누름/뗌이 따로,
+/// ChargeAttackPressed/Released) — 둘 다 같은 무기의 서로 다른 공격 방식이다.
+/// 클릭은 항상 전투 시그널이며(제단 상호작용은 IInteractable/F키로 별도 처리),
+/// R키는 재장전 요청(ReloadPressed) — 지금은 산탄총만 반응한다.
 /// </summary>
 public partial class InputBuffer : Node
 {

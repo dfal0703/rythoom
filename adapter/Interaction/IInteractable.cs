@@ -1,12 +1,11 @@
 namespace Rythoom.Adapter.Interaction;
 
 /// <summary>
-/// "상호작용 키"(F, 사용자 지정 용어)로 상호작용할 수 있는 오브젝트의 공통
-/// 인터페이스(2026-08-18 사용자 요청) — 로비 무기 제단(Altar), 포탈(Entrance),
-/// 보스 소환 제단(BlackAltar)이 전부 이걸 구현해서 하나의 프롬프트 UI
-/// (adapter/UI/InteractionPrompt.cs)와 하나의 감지 로직
-/// (adapter/Player/PlayerInteraction.cs)을 공유한다. IDamageable/IContactDamageSource와
-/// 같은 패턴 — Player 쪽 코드는 구체 타입을 몰라도 된다.
+/// "상호작용 키"(F)로 상호작용할 수 있는 오브젝트의 공통 인터페이스 — 로비 무기
+/// 제단(Altar), 포탈(Entrance), 보스 소환 제단(BlackAltar)이 전부 이걸 구현해서
+/// 하나의 프롬프트 UI(InteractionPrompt)와 하나의 감지 로직(PlayerInteraction)을
+/// 공유한다. IDamageable/IContactDamageSource와 같은 패턴 — Player 쪽 코드는 구체
+/// 타입을 몰라도 된다.
 /// </summary>
 public interface IInteractable
 {

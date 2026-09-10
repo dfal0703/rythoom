@@ -3,12 +3,11 @@ using Godot;
 namespace Rythoom.Adapter.Combat;
 
 /// <summary>
-/// "충격탄" 스킬(shotgun_impact, 2026-08-14 사용자 요청: "발사시 충격파가 퍼지는
-/// 이펙트 만들어줘") 발사 순간 플레이어 위치에 스폰하는, 바깥으로 퍼지며 사라지는
-/// 고리 모양 플래시 — ExplosionEffect(폭발용 구형 플래시)와 같은 Tween 하나짜리
-/// 구조를 그대로 재사용하되, 메시가 구가 아니라 바닥에 눕힌 고리(TorusMesh)라 실제
-/// 충격파처럼 옆으로 넓게 퍼지는 모양이 된다. SkillCaster.ActivateShotgunImpact가
-/// 발사 순간 스폰하고 SetRadius로 크기를 맞춘 뒤 바로 손을 뗀다(자기 스스로 사라짐).
+/// "충격탄" 스킬 발사 순간 플레이어 위치에 스폰하는, 바깥으로 퍼지며 사라지는 고리
+/// 모양 플래시 — ExplosionEffect(폭발용 구형 플래시)와 같은 Tween 하나짜리 구조를
+/// 재사용하되, 메시가 구가 아니라 바닥에 눕힌 고리(TorusMesh)라 옆으로 넓게 퍼지는
+/// 충격파 모양이 된다. SkillCaster.ActivateShotgunImpact가 발사 순간 스폰하고
+/// SetRadius로 크기를 맞춘 뒤 손을 뗀다(자기 스스로 사라짐).
 /// </summary>
 public partial class ShockwaveEffect : Node3D
 {

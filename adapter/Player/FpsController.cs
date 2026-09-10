@@ -4,17 +4,11 @@ using Rythoom.Adapter.Combat;
 
 namespace Rythoom.Adapter.Player;
 
-/// <summary>
-/// 1인칭 이동 + 시점 조작. 기획서상 "WASD 이동, 마우스 시점, 좌우클릭 공격" 중
-/// 이동/시점만 담당 (공격은 PlayerCombat.cs). CharacterBody3D + Jolt Physics 사용.
-///
-/// 이동 키는 우선 raw keycode로 처리 — 리바인딩이 필요해지면
-/// Project Settings > Input Map에 move_forward/back/left/right 액션을 만들고
-/// Input.IsActionPressed(...)로 교체할 것.
-///
-/// ESC로 마우스 캡처를 푸는 것은 PauseMenu.cs(Autoload)가 전역으로 담당 — 여기서는
-/// SettingsManager의 마우스 감도 배율만 반영한다.
-/// </summary>
+/// <summary>1인칭 이동 + 시점 조작(공격은 PlayerCombat.cs). CharacterBody3D +
+/// Jolt Physics 사용. 이동 키는 raw keycode로 처리 — 리바인딩이 필요해지면 Input
+/// Map 액션(move_forward 등)으로 교체할 것. ESC 마우스 캡처 해제는 PauseMenu
+/// (Autoload)가 전역으로 담당하고, 여기서는 SettingsManager의 마우스 감도 배율만
+/// 반영한다.</summary>
 public partial class FpsController : CharacterBody3D
 {
     [Export] public float MoveSpeed = 6.0f;
@@ -22,25 +16,24 @@ public partial class FpsController : CharacterBody3D
     [Export] public float Gravity = 20.0f;
     [Export] public NodePath CameraPath = "Camera3D";
 
-    /// <summary>플레이어가 물리적으로 오를 수 있는 최대 경사(도). CharacterBody3D 기본값(45도)
-    /// 대신 명시적으로 설정 — ProceduralArena.PlayerMaxWalkableSlope(비율 0.75 ≈ 36.87도)와
-    /// 반드시 같은 값으로 맞춰야 한다. 안 맞으면 지형에 갈색으로 "여기까지만 오를 수 있다"고
-    /// 표시한 것과 실제로 물리적으로 오를 수 있는 경사가 어긋난다(2026-08-13).</summary>
+    /// <summary>플레이어가 물리적으로 오를 수 있는 최대 경사(도) — CharacterBody3D
+    /// 기본값(45도) 대신 명시적으로 설정. ProceduralArena.PlayerMaxWalkableSlope
+    /// (비율 0.75 ≈ 36.87도)와 반드시 같은 값으로 맞춰야 한다 — 안 맞으면 지형의
+    /// 갈색 표시와 실제로 오를 수 있는 경사가 어긋난다.</summary>
     [Export] public float FloorMaxAngleDegrees = 36.87f;
 
     /// <summary>PlayerCombat이 레이캐스트 원점으로 참조.</summary>
     public Camera3D Camera { get; private set; } = null!;
 
-    /// <summary>"충격탄" 스킬(shotgun_impact, 2026-08-14 사용자 요청) 관성 비행
-    /// 지속시간 — 이동안은 _PhysicsProcess의 WASD 이동이 Velocity를 덮어쓰지 않고,
-    /// 발사 반동으로 받은 속도가 중력만 받으며 그대로 유지된다(포물선 궤적). 이
-    /// 값이 곧 "날아갈때 잠시 무적" + "몬스터 충돌만 무시"의 최소 지속시간이기도
-    /// 하다(IsInvincible, LaunchImpact 참고).</summary>
+    /// <summary>"충격탄" 스킬(shotgun_impact) 관성 비행 지속시간 — 이 동안은
+    /// _PhysicsProcess의 WASD 이동이 Velocity를 덮어쓰지 않고, 발사 반동 속도가
+    /// 중력만 받으며 유지된다(포물선 궤적). "날아갈 때 잠시 무적" + "몬스터 충돌만
+    /// 무시"의 최소 지속시간이기도 하다(IsInvincible, LaunchImpact 참고).</summary>
     [Export] public float ImpactFlightSeconds = 0.5f;
 
-    /// <summary>몬스터와 이 거리 이내면 아직 "겹쳐 있다"고 보고 몬스터 충돌 복구를
-    /// 미룬다("몬스터 끼임 방지", 2026-08-14 사용자 요청) — 플레이어 캡슐 반지름
-    /// (0.4)과 몬스터 캡슐 반지름을 넉넉히 더한 값.</summary>
+    /// <summary>몬스터와 이 거리 이내면 아직 "겹쳐 있다"고 보고 충돌 복구를
+    /// 미룬다(몬스터 끼임 방지) — 플레이어 캡슐 반지름(0.4)과 몬스터 캡슐 반지름을
+    /// 넉넉히 더한 값.</summary>
     [Export] public float ImpactStuckCheckRadius = 1.2f;
 
     /// <summary>ImpactFlightSeconds가 다 지나도 0 밑으로는 안 내려가는 카운트다운 —
@@ -51,26 +44,19 @@ public partial class FpsController : CharacterBody3D
     /// 끝나도 몬스터와 겹쳐 있으면(IsOverlappingAnyMonster) 이 상태를 계속 유지한다.</summary>
     private bool _impactMonsterCollisionIgnored;
 
-    /// <summary>비행/몬스터 충돌 무시 중인지 — 2026-08-14 기준 플레이어가 데미지를
-    /// 받는 시스템 자체가 아직 없어서 지금은 아무도 이 값을 읽지 않지만, 나중에
-    /// 플레이어 피격 판정이 생기면 여기를 먼저 확인해서 무적을 지키면 된다("날아갈때
-    /// 잠시 무적", 사용자 요청).</summary>
+    /// <summary>비행/몬스터 충돌 무시 중인지 — 아직 플레이어 피격 판정이 없어
+    /// 지금은 아무도 읽지 않지만, 나중에 추가되면 여기를 먼저 확인해 무적을
+    /// 지키면 된다.</summary>
     public bool IsInvincible => _impactFlightTimer > 0f || _impactMonsterCollisionIgnored;
 
     private SettingsManager? _settings;
     private float _sensitivityMultiplier = 1.0f;
 
-    /// <summary>2026-08-18 사용자 요청: "탄 발사시 조금의 화면 흔들림을 넣어줘.
-    /// (산탄총에만 적용)" → 재수정: "카메라 흔들림이 전혀 안느껴져. 다시" —
-    /// SkillCaster.FireShotgunPellets/FireShotgunMines가 Shake()를 호출한다.
-    /// 처음엔 카메라 "위치"만, 그것도 트라우마를 제곱해서 흔들었더니(0.25 트라우마
-    /// → 제곱하면 0.0625, 여기에 5cm를 곱하면 3mm 수준) 사실상 안 보일 정도로
-    /// 미세했다 — 재작성: 위치 오프셋을 훨씬 키우고(그것도 제곱이 아니라 트라우마
-    /// 값 그대로 선형으로 적용), FPS 카메라 흔들림에서 훨씬 체감이 큰 "회전"
-    /// 흔들림(롤+요 잔떨림)을 추가했다. 마우스 시점이 실제로 쓰는 축은 피치(Camera.
-    /// Rotation.X, RotateX로 상대 회전+클램프)뿐이라 그 축은 절대 안 건드리고, 다른
-    /// 코드가 전혀 안 쓰는 Y(요)·Z(롤) 축에만 흔들림을 얹는다 — 그래서 마우스
-    /// 입력과 절대 충돌(드리프트)하지 않는다.</summary>
+    /// <summary>산탄총 발사 시 카메라 흔들림(SkillCaster.FireShotgunPellets/
+    /// FireShotgunMines가 Shake() 호출) — 위치 오프셋에 더해 회전(롤+요) 흔들림을
+    /// 준다. 마우스 시점이 실제로 쓰는 축은 피치(Camera.Rotation.X)뿐이라 그 축은
+    /// 건드리지 않고, 다른 코드가 안 쓰는 Y(요)·Z(롤) 축에만 흔들림을 얹어서
+    /// 마우스 입력과 충돌(드리프트)하지 않는다.</summary>
     [Export] public float ShakeDecayPerSecond = 6f;
     [Export] public float ShakeMaxOffset = 0.16f;
     [Export] public float ShakeMaxRollDegrees = 3.5f;
@@ -181,11 +167,10 @@ public partial class FpsController : CharacterBody3D
         }
     }
 
-    /// <summary>"충격탄" 스킬(SkillCaster.ActivateShotgunImpact)이 발사 직후 호출 —
-    /// launchVelocity(보통 바라보는 방향의 반대) 방향으로 즉시 튕겨나가고,
-    /// ImpactFlightSeconds 동안 그 관성이 유지된다("공중 점프 잡기술"의 기반). 같은
-    /// 시간 동안 "monster" 그룹과의 물리 충돌을 무시해서(지형/장애물은 그대로 막힘)
-    /// 날아가다 몬스터에 걸려 멈추지 않는다.</summary>
+    /// <summary>"충격탄" 스킬(SkillCaster.ActivateShotgunImpact) 발사 직후 호출 —
+    /// launchVelocity 방향으로 즉시 튕겨나가 ImpactFlightSeconds 동안 관성이
+    /// 유지된다. 같은 시간 동안 "monster" 그룹과의 물리 충돌을 무시해서(지형/
+    /// 장애물은 그대로 막힘) 날아가다 몬스터에 걸려 멈추지 않는다.</summary>
     public void LaunchImpact(Vector3 launchVelocity)
     {
         Velocity = launchVelocity;
@@ -216,11 +201,10 @@ public partial class FpsController : CharacterBody3D
         }
     }
 
-    /// <summary>"몬스터 끼임 방지"(2026-08-14 사용자 요청) — 비행이 끝나도 아직
-    /// 몬스터와 겹쳐 있으면(ImpactStuckCheckRadius 이내) 충돌 예외를 바로 풀지
-    /// 않는다. 겹친 채로 충돌을 복구하면 물리 엔진이 그 순간의 깊은 관통을 한
-    /// 프레임 만에 밀어내려다 튕기거나 서로 끼이는 문제가 생기기 때문 — 겹침이
-    /// 완전히 풀릴 때까지 매 프레임 다시 확인한다.</summary>
+    /// <summary>비행이 끝나도 몬스터와 겹쳐 있으면(ImpactStuckCheckRadius 이내)
+    /// 충돌 예외를 바로 풀지 않는다(몬스터 끼임 방지) — 겹친 채로 복구하면 물리
+    /// 엔진이 그 순간의 깊은 관통을 한 프레임 만에 밀어내려다 튕기거나 서로
+    /// 끼인다. 겹침이 완전히 풀릴 때까지 매 프레임 다시 확인한다.</summary>
     private bool IsOverlappingAnyMonster()
     {
         foreach (Node node in GetTree().GetNodesInGroup("monster"))

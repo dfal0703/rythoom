@@ -8,35 +8,24 @@ namespace Rythoom.Adapter.UI;
 
 /// <summary>
 /// 화면 좌상단에 현재 장착 무기에 대응하는 "악보" 프리셋의 4개 슬롯을 보여준다.
-/// 슬롯 하나하나는 박자가 아니라 완성된 악보(SheetMusic) 통째 하나이고, 각 슬롯은
-/// 중앙의 RhythmRing과 똑같은 마름모 모양으로 그려서 어느 눈금에 어떤 무기가 있는지
-/// 한눈에 보이게 한다 — 꼭짓점 4개는 정박(0/1/2/3), 각 변 중점은 엇박(.5). 노트가
-/// 있으면 그 무기 색(ElementColor)으로 채운 점, 없으면 빈 고리만.
+/// 슬롯 하나하나는 완성된 악보(SheetMusic) 통째 하나이고, 각 슬롯은 중앙의
+/// RhythmRing과 같은 마름모 모양으로 그려서 어느 눈금에 어떤 노트가 있는지
+/// 보여준다 — 꼭짓점 4개는 정박(0/1/2/3), 각 변 중점은 엇박(.5). 노트가 있으면
+/// 그 무기 색(ElementColor)으로 채운 점, 없으면 빈 고리만.
 ///
-/// 콤보는 예전에 왼손/오른손 원소 조합으로 SheetMusicLibrary를 조회했는데, 장비가
-/// 단일 무기 하나로 바뀌면서(2026-08-14 사용자 요청) WeaponSheetMusicLibrary로
-/// 대체됐다 — Refresh()가 장착 무기 ID로 그 라이브러리를 조회한다.
-///
-/// 콤보로 발동하는 버프(예: 산탄총의 "산탄 강화")의 단계/지속시간 표시는 이 패널이
-/// 아니라 별도의 BuffBar가 맡는다(2026-08-14, "버프 시스템을 만들자" 요청) —
-/// 여기는 순수하게 악보 4슬롯만 그린다.
+/// Refresh()가 장착 무기 ID로 WeaponSheetMusicLibrary를 조회해 4슬롯을 채운다.
+/// 콤보로 발동하는 버프의 단계/지속시간 표시는 별도의 BuffBar가 맡고, 여기는
+/// 순수하게 악보 4슬롯만 그린다.
 /// </summary>
 public partial class SheetMusicPanel : Control
 {
-    /// <summary>2026-08-14 재수정: "왼쪽위 악보 크기 1.5배 늘려줘, 잘 안보인다" —
-    /// 아래 크기 관련 Export들을 전부 이전 값의 1.5배로 올렸다(48→72 등).
-    /// 2026-08-18 재수정: "악보 위치를 조금 내리고 체력 UI를 그 위로 올려줘. 악보
-    /// 크기 조금만 줄이고" — 체력바가 그 자리에 새로 얹히면서 크기를 살짝
-    /// 줄였다(72→60 등, 1.5배 확대 대비 약 83%로 소폭 축소).</summary>
     [Export] public float SlotSize = 60f;
     [Export] public float SlotGap = 10f;
     [Export] public float DiamondRadius = 20f;
     [Export] public float NodeRadius = 5f;
     [Export] public float HalfBeatNodeRadius = 3.75f;
-    /// <summary>2026-08-18 피드백 대응: "점과 선이 구분이 안 간다(선이 너무 굵어서),
-    /// 윤곽선도 잘 안 보인다" — 테두리·홀드 연결선은 LineWidth/HoldConnectorWidth로
-    /// 가늘게 하고 대신 색을 진하게(알파↑) 해서 옅어도 또렷하게, 반대로 눈금(점)은
-    /// EmptyBeatLineWidth로 테두리보다 굵게 그려서 선 위에 있어도 눈에 띄게 했다.</summary>
+    /// <summary>테두리/홀드 연결선 두께 — 눈금(점)은 EmptyBeatLineWidth로 이보다
+    /// 굵게 그려서 선과 겹쳐도 구분되게 한다.</summary>
     [Export] public float LineWidth = 1.25f;
     [Export] public float HoldConnectorWidth = 3f;
     [Export] public Color BorderColor = new(1f, 1f, 1f, 0.5f);
@@ -44,11 +33,9 @@ public partial class SheetMusicPanel : Control
     [Export] public float EmptyBeatLineWidth = 2.25f;
     [Export] public Color ComboFlashColor = new(0.35f, 0.95f, 0.45f, 0.7f);
     [Export] public float ComboFlashDuration = 0.35f;
-    /// <summary>콤보 시작점 표시용 진한 테두리 마름모(2026-08-14 사용자 요청: "콤보의
-    /// 시작 지점을 알게 하기 위함") — 항상 0번째 눈금(꼭짓점, 정박 0박) 고정이다
-    /// (2026-08-14 재수정: "판정이 0번째 칸에서 시작되기 때문, 악보별로 달라지는게
-    /// 아니야"). 그 악보의 첫 노트가 실제로 몇 번째 칸이든 무관 — 판정 자체가 항상
-    /// 0번째 칸부터 도니까 시작점 표시도 항상 거기 고정.</summary>
+    /// <summary>콤보 시작점 표시용 진한 테두리 마름모 — 판정이 항상 0번째 칸부터
+    /// 돌기 때문에, 악보의 첫 노트 위치와 무관하게 항상 0번째 눈금(꼭짓점)에
+    /// 고정된다.</summary>
     [Export] public Color StartMarkerColor = new(0.05f, 0.05f, 0.05f, 1f);
     [Export] public float StartMarkerRadius = 7.5f;
     [Export] public float StartMarkerBorderWidth = 3f;
