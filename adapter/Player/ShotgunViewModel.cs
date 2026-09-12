@@ -46,15 +46,11 @@ public partial class ShotgunViewModel : Node3D
     [Export] public NodePath BoostPlate2Path = "Receiver/BoostPlate2";
     [Export] public NodePath BoostPlate3Path = "Receiver/BoostPlate3";
 
-    /// <summary>발사 반동 킥(트라우마 0~1) 감쇠 속도 — FpsController.Shake와 같은
-    /// 트라우마-감쇠 패턴이지만 절대 타임스탬프 없이 매 프레임 델타만 누적/차감한다.
-    /// 회전(RecoilKickDegrees)만으로 반동을 표현하면 회전축(모델 원점, 리시버 근처)에
-    /// 가까운 개머리판/그립은 거의 안 움직이고 멀리 있는 총구만 크게 흔들려서
-    /// "총구만 흔들린다"는 인상을 준다 — 위치 킥(특히 Y)은 총 전체에 똑같이
-    /// 적용되는 평행이동이라 총 전체가 함께 반응하는 것처럼 보이게 해준다. 이건
-    /// "화면(카메라) 반동"이 아니라 "총 모델 자체" 반동 — FpsController의 화면
-    /// 흔들림/킥과는 독립적으로 존재하며, Apex Legends 피스키퍼의 펑 하고 확 튀는
-    /// 연출을 참고해 감쇠를 빠르게(짧고 굵게), 킥 폭을 크게 잡았다.</summary>
+    /// <summary>발사 반동 킥(트라우마 0~1) 감쇠 속도 — FpsController.Shake와 별개로
+    /// 존재하는 "총 모델 자체"의 반동(화면 반동이 아님). 회전만으로 반동을 표현하면
+    /// 회전축(모델 원점, 리시버 근처)에 가까운 개머리판/그립은 거의 안 움직이고
+    /// 총구만 크게 흔들리므로, 위치 킥(특히 Y)을 같이 줘서 총 전체가 평행이동으로
+    /// 함께 반응하게 한다.</summary>
     [Export] public float RecoilDecayPerSecond = 13f;
     [Export] public float RecoilKickDistanceZ = 0.2f;
     [Export] public float RecoilKickDistanceY = 0.07f;
@@ -67,13 +63,11 @@ public partial class ShotgunViewModel : Node3D
     [Export] public float RecoilPitchChargeExponent = 2.2f;
     [Export] public float RecoilPitchMaxDegrees = 55f;
 
-    /// <summary>걷는 동안 총이 발걸음에 맞춰 흔들리는 뷰 바빙(Apex Legends 등 대부분의
-    /// FPS가 쓰는 방식) — 가로 X=sin(phase), 세로 Y=sin(phase*2)인 리사주 곡선이라
-    /// 한 걸음(가로 반 주기)마다 위아래로 두 번 튀는 실제 발걸음과 비슷한 궤적이
-    /// 나온다. 위상은 정지 여부와 무관하게 계속 흐르되 이동 속도 비율만큼만
-    /// 전진하므로(멈추면 사실상 정지) 다시 걸을 때 갑자기 끊긴 위상에서 재개되는
-    /// 부자연스러움이 없고, 세기(BobIntensity)도 즉시 On/Off가 아니라 서서히 붙었다
-    /// 빠지므로 멈출 때 뚝 끊기지 않는다.</summary>
+    /// <summary>걷는 동안 총이 발걸음에 맞춰 흔들리는 뷰 바빙 — 가로 X=sin(phase),
+    /// 세로 Y=sin(phase*2)인 리사주 곡선이라 한 걸음마다 위아래로 두 번 튀는
+    /// 궤적이 나온다. 위상은 이동 속도 비율만큼만 전진하므로 멈추면 정지하고
+    /// 다시 걸어도 끊긴 위상에서 재개되지 않으며, 세기(BobIntensity)도 서서히
+    /// 붙었다 빠져서 멈출 때 뚝 끊기지 않는다.</summary>
     [Export] public float BobCyclesPerSecond = 1.8f;
     [Export] public float BobHorizontalAmplitude = 0.012f;
     [Export] public float BobVerticalAmplitude = 0.018f;
@@ -141,8 +135,7 @@ public partial class ShotgunViewModel : Node3D
     [Export] public Color HeatHotColor = new(0.95f, 0.15f, 0.03f);
     [Export] public float HeatMuzzleBias = 0.05f;
     /// <summary>t(0=약실~1=총구)를 거듭제곱으로 눌러서 총구 쪽으로 갈수록 계속
-    /// 진해지기만 하는 연속 곡선 — smoothstep+평평한 구간 조합은 경계선이 뚜렷하게
-    /// 보인다는 피드백으로 되돌림. 평평한 구간이 없어 색이 어디서도 뚝 끊기지
+    /// 진해지기만 하는 연속 곡선 — 평평한 구간이 없어 색이 어디서도 뚝 끊기지
     /// 않는다.</summary>
     [Export] public float HeatGradientPower = 2.4f;
     [Export] public float HeatMaxEmissionEnergy = 2.5f;
@@ -206,18 +199,7 @@ public partial class ShotgunViewModel : Node3D
         _leftHandRestPosition = _leftHand.Position;
         _rightHandRestPosition = _rightHand.Position;
 
-        // 두 총열이 원래 공유하던 gunmetal 머티리얼 대신, 총열 길이를 따라
-        // 총구 쪽이 더 뜨겁게 그라데이션이 지는 전용 셰이더로 교체한다(리시버/
-        // 트리거가드/탄창관은 원래 머티리얼을 그대로 유지하므로 안 건드림).
-        _barrelHeatMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://resources/shaders/barrel_heat.gdshader") };
-        _barrelHeatMaterial.SetShaderParameter("albedo_cold", HeatColdColor);
-        _barrelHeatMaterial.SetShaderParameter("albedo_hot", HeatHotColor);
-        _barrelHeatMaterial.SetShaderParameter("muzzle_bias", HeatMuzzleBias);
-        _barrelHeatMaterial.SetShaderParameter("gradient_power", HeatGradientPower);
-        _barrelHeatMaterial.SetShaderParameter("emission_max", HeatMaxEmissionEnergy);
-        _barrelLeft.SetSurfaceOverrideMaterial(0, _barrelHeatMaterial);
-        _barrelRight.SetSurfaceOverrideMaterial(0, _barrelHeatMaterial);
-
+        SetupBarrelHeatMaterial();
         SetupBoostPlate(0, BoostPlate1Path);
         SetupBoostPlate(1, BoostPlate2Path);
         SetupBoostPlate(2, BoostPlate3Path);
@@ -232,9 +214,23 @@ public partial class ShotgunViewModel : Node3D
         _combat = GetNode<PlayerCombat>("%Combat");
     }
 
-    /// <summary>리시버와 공유하던 bar_dark 머티리얼을 그대로 건드리면 로비 제단에
-    /// 전시된 shotgun_model.tscn 사본까지 같이 빛나 버리므로, 플레이트마다
-    /// 복제해서 독립적으로 켜고 끈다.</summary>
+    /// <summary>총열 두 개에 전용 발열 그라데이션 셰이더(barrel_heat.gdshader)를
+    /// 입힌다 — 리시버/트리거가드/탄창관 등 다른 부품 머티리얼은 안 건드림.</summary>
+    private void SetupBarrelHeatMaterial()
+    {
+        _barrelHeatMaterial = new ShaderMaterial { Shader = GD.Load<Shader>("res://resources/shaders/barrel_heat.gdshader") };
+        _barrelHeatMaterial.SetShaderParameter("albedo_cold", HeatColdColor);
+        _barrelHeatMaterial.SetShaderParameter("albedo_hot", HeatHotColor);
+        _barrelHeatMaterial.SetShaderParameter("muzzle_bias", HeatMuzzleBias);
+        _barrelHeatMaterial.SetShaderParameter("gradient_power", HeatGradientPower);
+        _barrelHeatMaterial.SetShaderParameter("emission_max", HeatMaxEmissionEnergy);
+        _barrelLeft.SetSurfaceOverrideMaterial(0, _barrelHeatMaterial);
+        _barrelRight.SetSurfaceOverrideMaterial(0, _barrelHeatMaterial);
+    }
+
+    /// <summary>리시버와 공유하던 머티리얼을 그대로 건드리면 로비 제단에 전시된
+    /// shotgun_model.tscn 사본까지 같이 빛나 버리므로, 플레이트마다 복제해서
+    /// 독립적으로 켜고 끈다.</summary>
     private void SetupBoostPlate(int index, NodePath path)
     {
         var plate = _model.GetNode<MeshInstance3D>(path);

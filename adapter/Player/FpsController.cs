@@ -66,21 +66,19 @@ public partial class FpsController : CharacterBody3D
     private float _shakeTrauma;
     private Vector3 _cameraBasePosition;
 
-    /// <summary>화면 전체가 위로 살짝 튀었다 가라앉는 방향성 반동 — 위의 Shake는
-    /// 무작위 흔들림(피치 축은 안 건드림)이고, 이건 그 위에 얹는 "킥"이다. 마우스가
-    /// 실제로 쓰는 피치(Camera.Rotation.X)를 절대값으로 덮어쓰지 않고 RotateX
-    /// 델타만 더하는 방식이라, 회복되는 동안에도 마우스 조작과 그대로 합성된다 —
-    /// 연사 중 여러 번 쌓이면 자연스럽게 반동이 누적되는(클라임) 효과도 겸한다.</summary>
+    /// <summary>화면 전체가 위로 튀었다 가라앉는 방향성 반동 킥 — 무작위 흔들림인
+    /// Shake와 별개로 얹힌다. 마우스 피치(Camera.Rotation.X)에 절대값을 덮어쓰지
+    /// 않고 RotateX 델타만 더해서, 회복 중에도 마우스 조작과 그대로 합성되고
+    /// 연사 중 여러 번 쌓이면 반동이 누적된다.</summary>
     [Export] public float RecoilKickDegrees = 4.5f;
     [Export] public float RecoilRecoverySpeed = 11f;
 
     private float _recoilPitchOffset;
 
-    /// <summary>Shake()가 호출될 때마다 같이 발신 — ShotgunViewModel이 발사 반동
-    /// 킥 애니메이션을 트리거하는 데 구독한다. Shake는 지금 산탄총 발사에서만
-    /// 호출되므로 곧 "무기 발사됨" 신호와 같다. 인자는 반동 강도 배율(1=평소) —
-    /// 차지 공격을 오래 누를수록 SkillCaster가 더 큰 값을 넘겨서 총 모델 자체의
-    /// 킥이 더 커지게 한다(화면 흔들림 세기 자체는 Shake의 trauma 인자로 별개).</summary>
+    /// <summary>Shake()가 호출될 때마다 발신되는 "무기 발사됨" 신호 — 인자는 반동
+    /// 강도 배율(1=평소, 차지 공격일수록 SkillCaster가 더 큰 값을 넘김). 화면
+    /// 흔들림과 별개로 ShotgunViewModel의 총 모델 반동 킥 애니메이션을 트리거하는
+    /// 데 쓰인다.</summary>
     public event Action<float>? WeaponFired;
 
     public override void _Ready()
@@ -96,9 +94,9 @@ public partial class FpsController : CharacterBody3D
         _settings.SettingsChanged += () => _sensitivityMultiplier = _settings.MouseSensitivity;
     }
 
-    /// <summary>화면 흔들림 한 번 추가(누적, 최대 1) — SkillCaster가 산탄총을 쏠
-    /// 때마다 호출. recoilStrength(1=평소)는 화면 흔들림 자체에는 영향을 안 주고
-    /// WeaponFired 구독자(ShotgunViewModel의 총 모델 반동)에게만 전달된다.</summary>
+    /// <summary>화면 흔들림 한 번 추가(누적, 최대 1) + 방향성 반동 킥 — SkillCaster가
+    /// 산탄총을 쏠 때마다 호출. recoilStrength(1=평소)는 화면 흔들림에는 영향을 안
+    /// 주고 WeaponFired 구독자(ShotgunViewModel의 총 모델 반동)에게만 전달된다.</summary>
     public void Shake(float trauma, float recoilStrength = 1f)
     {
         _shakeTrauma = Mathf.Min(1f, _shakeTrauma + trauma);
@@ -106,51 +104,65 @@ public partial class FpsController : CharacterBody3D
         float kick = Mathf.DegToRad(RecoilKickDegrees);
         _recoilPitchOffset += kick;
         Camera.RotateX(kick);
-        var rot = Camera.Rotation;
-        rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
-        Camera.Rotation = rot;
+        ClampCameraPitch();
 
         WeaponFired?.Invoke(recoilStrength);
     }
 
     public override void _Process(double delta)
     {
-        if (_shakeTrauma > 0f)
+        UpdateShake((float)delta);
+        UpdateRecoilPitch((float)delta);
+    }
+
+    /// <summary>무작위 카메라 흔들림 — trauma를 시간에 따라 감쇠시키며 위치/요/롤을
+    /// 노이즈로 흔들다가 0에 도달하면 기준 자세로 되돌린다.</summary>
+    private void UpdateShake(float delta)
+    {
+        if (_shakeTrauma <= 0f)
+            return;
+
+        _shakeTrauma = Mathf.Max(0f, _shakeTrauma - ShakeDecayPerSecond * delta);
+        float amount = _shakeTrauma;
+        double now = Time.GetTicksMsec() / 1000.0;
+
+        float offsetX = FlickerNoise.Value(now * 45.0) * ShakeMaxOffset * amount;
+        float offsetY = FlickerNoise.Value(now * 45.0 + 5.7) * ShakeMaxOffset * amount;
+        Camera.Position = _cameraBasePosition + new Vector3(offsetX, offsetY, 0f);
+
+        var rot = Camera.Rotation;
+        rot.Y = FlickerNoise.Value(now * 35.0 + 4.1) * Mathf.DegToRad(ShakeMaxYawDegrees) * amount;
+        rot.Z = FlickerNoise.Value(now * 35.0 + 1.3) * Mathf.DegToRad(ShakeMaxRollDegrees) * amount;
+        Camera.Rotation = rot;
+
+        if (_shakeTrauma <= 0f)
         {
-            _shakeTrauma = Mathf.Max(0f, _shakeTrauma - ShakeDecayPerSecond * (float)delta);
-            float amount = _shakeTrauma;
-            double now = Time.GetTicksMsec() / 1000.0;
-
-            float offsetX = FlickerNoise.Value(now * 45.0) * ShakeMaxOffset * amount;
-            float offsetY = FlickerNoise.Value(now * 45.0 + 5.7) * ShakeMaxOffset * amount;
-            Camera.Position = _cameraBasePosition + new Vector3(offsetX, offsetY, 0f);
-
-            var rot = Camera.Rotation;
-            rot.Y = FlickerNoise.Value(now * 35.0 + 4.1) * Mathf.DegToRad(ShakeMaxYawDegrees) * amount;
-            rot.Z = FlickerNoise.Value(now * 35.0 + 1.3) * Mathf.DegToRad(ShakeMaxRollDegrees) * amount;
-            Camera.Rotation = rot;
-
-            if (_shakeTrauma <= 0f)
-            {
-                Camera.Position = _cameraBasePosition;
-                var restRot = Camera.Rotation;
-                restRot.Y = 0f;
-                restRot.Z = 0f;
-                Camera.Rotation = restRot;
-            }
+            Camera.Position = _cameraBasePosition;
+            var restRot = Camera.Rotation;
+            restRot.Y = 0f;
+            restRot.Z = 0f;
+            Camera.Rotation = restRot;
         }
+    }
 
-        if (_recoilPitchOffset > 0f)
-        {
-            float decayed = _recoilPitchOffset * Mathf.Exp(-RecoilRecoverySpeed * (float)delta);
-            float recoveryDelta = decayed - _recoilPitchOffset;
-            Camera.RotateX(recoveryDelta);
-            var rot = Camera.Rotation;
-            rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
-            Camera.Rotation = rot;
+    /// <summary>Shake()가 얹은 반동 킥 오프셋을 지수적으로 회복시킨다.</summary>
+    private void UpdateRecoilPitch(float delta)
+    {
+        if (_recoilPitchOffset <= 0f)
+            return;
 
-            _recoilPitchOffset = decayed > Mathf.DegToRad(0.01f) ? decayed : 0f;
-        }
+        float decayed = _recoilPitchOffset * Mathf.Exp(-RecoilRecoverySpeed * delta);
+        Camera.RotateX(decayed - _recoilPitchOffset);
+        ClampCameraPitch();
+
+        _recoilPitchOffset = decayed > Mathf.DegToRad(0.01f) ? decayed : 0f;
+    }
+
+    private void ClampCameraPitch()
+    {
+        var rot = Camera.Rotation;
+        rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
+        Camera.Rotation = rot;
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -160,9 +172,7 @@ public partial class FpsController : CharacterBody3D
             float sensitivity = MouseSensitivity * _sensitivityMultiplier;
             RotateY(-motion.Relative.X * sensitivity);
             Camera.RotateX(-motion.Relative.Y * sensitivity);
-            var rot = Camera.Rotation;
-            rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
-            Camera.Rotation = rot;
+            ClampCameraPitch();
         }
     }
 

@@ -306,12 +306,9 @@ public sealed class SkillCaster
     /// IDamageable.TakeDamage에 동일하게 흘려보낸다.</summary>
     private void FireShotgunPellets(WeaponDefinition weapon, double damagePerPellet, int pelletCount, bool burning = false, float recoilStrength = 1f)
     {
-        _controller.Shake(ShotgunFireShakeTrauma, recoilStrength);
-
-        var camera = _controller.Camera;
-        Vector3 forward = -camera.GlobalTransform.Basis.Z;
         Vector3 spawnPosition = _muzzlePoint.GlobalPosition;
-        Vector3 aimDirection = ConvergedAimDirection(camera.GlobalPosition, forward, spawnPosition);
+        Vector3 aimDirection = ComputeAimDirection(spawnPosition);
+        TriggerFireEffects(recoilStrength);
 
         for (int i = 0; i < pelletCount; i++)
         {
@@ -325,7 +322,6 @@ public sealed class SkillCaster
             pellet.GlobalPosition = spawnPosition;
         }
 
-        MuzzleFlashEffectSpawner.Spawn(_muzzlePoint);
         GD.Print($"[SkillCaster] {weapon.DisplayName} 발사! (펠릿 {pelletCount}개, 발당 {damagePerPellet:0.#})");
     }
 
@@ -340,12 +336,9 @@ public sealed class SkillCaster
     /// 같다.</summary>
     private void FireShotgunMines(WeaponDefinition weapon, double damagePerPellet, int basePelletCount, float recoilStrength = 1f)
     {
-        _controller.Shake(ShotgunFireShakeTrauma, recoilStrength);
-
-        var camera = _controller.Camera;
-        Vector3 forward = -camera.GlobalTransform.Basis.Z;
         Vector3 spawnPosition = _muzzlePoint.GlobalPosition;
-        Vector3 aimDirection = ConvergedAimDirection(camera.GlobalPosition, forward, spawnPosition);
+        Vector3 aimDirection = ComputeAimDirection(spawnPosition);
+        TriggerFireEffects(recoilStrength);
 
         int pelletCount = Mathf.Max(1, Mathf.RoundToInt(basePelletCount * ShotgunMinePelletCountMultiplier));
         double spreadDegrees = weapon.SpreadDegrees * ShotgunMineSpreadMultiplier;
@@ -361,16 +354,25 @@ public sealed class SkillCaster
             mine.GlobalPosition = spawnPosition;
         }
 
-        MuzzleFlashEffectSpawner.Spawn(_muzzlePoint);
         GD.Print($"[SkillCaster] 산탄 지뢰 발사! (지뢰 {pelletCount}개, 개당 {mineDamage:0.#})");
     }
 
+    /// <summary>발사 한 번의 공통 부수 효과 — 화면 흔들림/반동 킥과 총구 화염.</summary>
+    private void TriggerFireEffects(float recoilStrength)
+    {
+        _controller.Shake(ShotgunFireShakeTrauma, recoilStrength);
+        MuzzleFlashEffectSpawner.Spawn(_muzzlePoint);
+    }
+
     /// <summary>총구(spawnPosition)에서, 카메라가 정면으로 MuzzleConvergenceDistance
-    /// 만큼 나아간 지점(조준점)을 향하는 방향. 총구가 카메라 중심에서 옆으로 떨어져
-    /// 있어도(ShotgunViewModel이 화면 오른쪽에 있음) 이 거리 근방에서는 조준선과
-    /// 일치하게 만든다.</summary>
-    private static Vector3 ConvergedAimDirection(Vector3 cameraPosition, Vector3 forward, Vector3 spawnPosition) =>
-        (cameraPosition + forward * MuzzleConvergenceDistance - spawnPosition).Normalized();
+    /// 만큼 나아간 지점(조준점)을 향하는 방향 — 총구가 카메라 중심에서 옆으로
+    /// 떨어져 있어도 이 거리 근방에서는 조준선과 일치하게 만든다.</summary>
+    private Vector3 ComputeAimDirection(Vector3 spawnPosition)
+    {
+        var camera = _controller.Camera;
+        Vector3 forward = -camera.GlobalTransform.Basis.Z;
+        return (camera.GlobalPosition + forward * MuzzleConvergenceDistance - spawnPosition).Normalized();
+    }
 
     /// <summary>forward를 중심으로 한 반각 spreadDegrees짜리 원뿔 안 무작위 방향.
     /// spreadDegrees가 0 이하면(레이저/저격 등 향후 무기) 그냥 forward 그대로.</summary>
