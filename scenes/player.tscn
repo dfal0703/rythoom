@@ -61,11 +61,12 @@ position = Vector3(0.3, -0.25, -0.6)
 mesh = SubResource("SphereMesh_1")
 
 [node name="ShotgunViewModel" type="Node3D" parent="Camera3D"]
-position = Vector3(0.3, -0.28, -0.55)
-rotation_degrees = Vector3(2, -8, 0)
+position = Vector3(0.26, -0.25, -0.42)
+rotation_degrees = Vector3(2, 8, 0)
 script = ExtResource("20")
 
 [node name="Model" parent="Camera3D/ShotgunViewModel" instance=ExtResource("21")]
+scale = Vector3(1.25, 1.25, 1.25)
 
 [node name="Combat" type="Node" parent="."]
 unique_name_in_owner = true

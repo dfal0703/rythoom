@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gunmetal"]
 albedo_color = Color(0.07, 0.07, 0.08, 1)
@@ -9,33 +9,41 @@ roughness = 0.3
 albedo_color = Color(0.32, 0.2, 0.11, 1)
 roughness = 0.65
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_brass"]
+albedo_color = Color(0.75, 0.6, 0.28, 1)
+metallic = 0.8
+roughness = 0.35
+
 [sub_resource type="BoxMesh" id="BoxMesh_receiver"]
-size = Vector3(0.1, 0.11, 0.26)
+size = Vector3(0.095, 0.105, 0.24)
 
 [sub_resource type="BoxMesh" id="BoxMesh_stock"]
-size = Vector3(0.075, 0.1, 0.26)
-
-[sub_resource type="BoxMesh" id="BoxMesh_grip"]
-size = Vector3(0.05, 0.16, 0.055)
+size = Vector3(0.075, 0.1, 0.28)
 
 [sub_resource type="BoxMesh" id="BoxMesh_guard"]
-size = Vector3(0.018, 0.05, 0.09)
+size = Vector3(0.016, 0.045, 0.085)
 
 [sub_resource type="BoxMesh" id="BoxMesh_pump"]
-size = Vector3(0.085, 0.08, 0.18)
+size = Vector3(0.078, 0.078, 0.24)
 
-[sub_resource type="BoxMesh" id="BoxMesh_sight"]
-size = Vector3(0.012, 0.03, 0.012)
+[sub_resource type="SphereMesh" id="SphereMesh_beadsight"]
+radius = 0.01
+height = 0.02
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_barrel"]
-top_radius = 0.022
-bottom_radius = 0.022
-height = 0.5
+top_radius = 0.024
+bottom_radius = 0.024
+height = 0.55
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_magtube"]
-top_radius = 0.017
-bottom_radius = 0.017
-height = 0.4
+top_radius = 0.019
+bottom_radius = 0.019
+height = 0.46
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_magcap"]
+top_radius = 0.024
+bottom_radius = 0.024
+height = 0.025
 
 [node name="ShotgunModel" type="Node3D"]
 
@@ -44,49 +52,49 @@ mesh = SubResource("BoxMesh_receiver")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
 [node name="Stock" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.01, 0.25)
-rotation_degrees = Vector3(8, 0, 0)
+position = Vector3(0, -0.008, 0.26)
+rotation_degrees = Vector3(7, 0, 0)
 mesh = SubResource("BoxMesh_stock")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunwood")
 
-[node name="Grip" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.13, 0.08)
-rotation_degrees = Vector3(-18, 0, 0)
-mesh = SubResource("BoxMesh_grip")
-surface_material_override/0 = SubResource("StandardMaterial3D_gunwood")
-
 [node name="TriggerGuard" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.075, 0.01)
+position = Vector3(0, -0.07, 0)
 mesh = SubResource("BoxMesh_guard")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
 [node name="Pump" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.075, -0.24)
+position = Vector3(0, -0.032, -0.34)
 mesh = SubResource("BoxMesh_pump")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunwood")
 
 [node name="BarrelLeft" type="MeshInstance3D" parent="."]
-position = Vector3(-0.024, 0.02, -0.45)
+position = Vector3(-0.026, 0.028, -0.4)
 rotation_degrees = Vector3(-90, 0, 0)
 mesh = SubResource("CylinderMesh_barrel")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
 [node name="BarrelRight" type="MeshInstance3D" parent="."]
-position = Vector3(0.024, 0.02, -0.45)
+position = Vector3(0.026, 0.028, -0.4)
 rotation_degrees = Vector3(-90, 0, 0)
 mesh = SubResource("CylinderMesh_barrel")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
 [node name="MagazineTube" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.026, -0.25)
+position = Vector3(0, -0.032, -0.36)
 rotation_degrees = Vector3(-90, 0, 0)
 mesh = SubResource("CylinderMesh_magtube")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
-[node name="FrontSight" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.05, -0.67)
-mesh = SubResource("BoxMesh_sight")
+[node name="MagazineCap" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.032, -0.6)
+rotation_degrees = Vector3(-90, 0, 0)
+mesh = SubResource("CylinderMesh_magcap")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
+[node name="FrontSight" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.045, -0.65)
+mesh = SubResource("SphereMesh_beadsight")
+surface_material_override/0 = SubResource("StandardMaterial3D_brass")
+
 [node name="MuzzlePoint" type="Marker3D" parent="."]
-position = Vector3(0, 0.02, -0.74)
+position = Vector3(0, 0.028, -0.68)

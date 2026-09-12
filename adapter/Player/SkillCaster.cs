@@ -315,7 +315,7 @@ public sealed class SkillCaster
             pellet.GlobalPosition = spawnPosition;
         }
 
-        MuzzleFlashEffectSpawner.Spawn(_controller, spawnPosition, aimDirection);
+        MuzzleFlashEffectSpawner.Spawn(_muzzlePoint);
         GD.Print($"[SkillCaster] {weapon.DisplayName} 발사! (펠릿 {pelletCount}개, 발당 {damagePerPellet:0.#})");
     }
 
@@ -351,7 +351,7 @@ public sealed class SkillCaster
             mine.GlobalPosition = spawnPosition;
         }
 
-        MuzzleFlashEffectSpawner.Spawn(_controller, spawnPosition, aimDirection);
+        MuzzleFlashEffectSpawner.Spawn(_muzzlePoint);
         GD.Print($"[SkillCaster] 산탄 지뢰 발사! (지뢰 {pelletCount}개, 개당 {mineDamage:0.#})");
     }
 
