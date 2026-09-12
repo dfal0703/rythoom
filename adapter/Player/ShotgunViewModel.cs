@@ -150,9 +150,10 @@ public partial class ShotgunViewModel : Node3D
     /// <summary>산탄 강화(shotgun_boost) 단계(0~3)만큼 리시버 플레이트가 약실→총구
     /// 순서로 하나씩 빨갛게 켜지는 인디케이터. LerpSpeed는 On/Off가 아주
     /// 짧게(약 0.1초) 스냅되는 정도. 켜진 뒤엔 사인파로 밝기가 약하게 웅웅거리며
-    /// 오르내린다(HumSpeed/HumAmount) — 이 프로젝트엔 Glow가 없어 emission만으론
-    /// 안 보이므로(barrel_heat와 같은 이유) 알베도 자체의 혼합 비율을 흔들어야
-    /// 실제로 밝기 변화가 눈에 보인다.</summary>
+    /// 오르내린다(HumSpeed/HumAmount) — 켜진 플레이트 전부 같은 위상으로 동시에
+    /// 웅웅거린다. 이 프로젝트엔 Glow가 없어 emission만으론 안 보이므로
+    /// (barrel_heat와 같은 이유) 알베도 자체의 혼합 비율을 흔들어야 실제로 밝기
+    /// 변화가 눈에 보인다.</summary>
     [Export] public Color BoostPlateLitColor = new(1f, 0.1f, 0.08f);
     [Export] public float BoostPlateLerpSpeed = 10f;
     [Export] public float BoostPlateMaxEmissionEnergy = 2f;
@@ -299,22 +300,23 @@ public partial class ShotgunViewModel : Node3D
 
     /// <summary>산탄 강화 단계(0~3)만큼 리시버 플레이트를 약실 쪽(인덱스 0)부터
     /// 순서대로 켠다 — 티어가 i보다 크면 그 플레이트는 목표 1(켜짐), 아니면
-    /// 0(꺼짐)으로 짧게 스냅(MoveToward)한다. 켜진 뒤엔 사인파(위상은 플레이트마다
-    /// 달라 셋이 안 맞춰 움직임)로 밝기를 약하게 흔들어 "웅웅거리는" 느낌을 준다.</summary>
+    /// 0(꺼짐)으로 짧게 스냅(MoveToward)한다. 켜진 뒤엔 모든 플레이트가 같은
+    /// 위상의 사인파로 밝기를 약하게 흔들어 다같이 "웅웅거리는" 느낌을 준다.</summary>
     private void UpdateBoostPlates(float delta)
     {
         int tier = _combat.ShotgunBoostTier;
         double now = Time.GetTicksMsec() / 1000.0;
+        // ratio(0~1)에 그냥 사인값을 더하면 ratio=1일 때 위쪽 절반이 클램프에
+        // 잘려서 거의 안 보였다 — (1-HumAmount)~1 사이를 통째로 오가게 해서
+        // 파동 전체가 다 보이게 한다. 위상을 플레이트마다 다르게 주지 않아
+        // 켜진 플레이트 전부 동시에 밝아졌다 어두워진다.
+        float wave = Mathf.Sin((float)(now * BoostPlateHumSpeed)) * 0.5f + 0.5f;
         for (int i = 0; i < _boostPlateMaterials.Length; i++)
         {
             float target = i < tier ? 1f : 0f;
             _boostPlateLitRatio[i] = Mathf.MoveToward(_boostPlateLitRatio[i], target, BoostPlateLerpSpeed * delta);
             var material = _boostPlateMaterials[i];
             float ratio = _boostPlateLitRatio[i];
-            // ratio(0~1)에 그냥 사인값을 더하면 ratio=1일 때 위쪽 절반이 클램프에
-            // 잘려서 거의 안 보였다 — (1-HumAmount)~1 사이를 통째로 오가게 해서
-            // 파동 전체가 다 보이게 한다.
-            float wave = Mathf.Sin((float)(now * BoostPlateHumSpeed) + i * 2.1f) * 0.5f + 0.5f;
             float glow = ratio > 0.01f ? Mathf.Lerp(1f - BoostPlateHumAmount, 1f, wave) * ratio : 0f;
             material.AlbedoColor = _boostPlateColdColor.Lerp(BoostPlateLitColor, glow);
             material.EmissionEnabled = ratio > 0.01f;
