@@ -41,8 +41,8 @@ public partial class MuzzleFlashEffect : Node3D
         var glow = GetNode<MeshInstance3D>(GlowPath);
         var spark = GetNode<MeshInstance3D>(SparkPath);
 
-        _glowMaterialTemplate ??= BuildAdditiveMaterial(PlaceholderSprite.MuzzleGlowTexture);
-        _sparkMaterialTemplate ??= BuildAdditiveMaterial(PlaceholderSprite.MuzzleFlashTexture);
+        _glowMaterialTemplate ??= AdditiveBillboardMaterial.Build(PlaceholderSprite.MuzzleGlowTexture);
+        _sparkMaterialTemplate ??= AdditiveBillboardMaterial.Build(PlaceholderSprite.MuzzleFlashTexture);
         var glowMaterial = (StandardMaterial3D)_glowMaterialTemplate.Duplicate();
         var sparkMaterial = (StandardMaterial3D)_sparkMaterialTemplate.Duplicate();
         glow.MaterialOverride = glowMaterial;
@@ -67,14 +67,4 @@ public partial class MuzzleFlashEffect : Node3D
             .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);
         tween.TweenCallback(Callable.From(QueueFree)).SetDelay(Duration);
     }
-
-    private static StandardMaterial3D BuildAdditiveMaterial(Texture2D texture) => new()
-    {
-        AlbedoTexture = texture,
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-        BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
-        NoDepthTest = true,
-    };
 }

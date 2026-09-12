@@ -44,7 +44,7 @@ public partial class PlayerCombat : Node
     /// 아니라 ShotgunViewModel의 총구(두 총열 사이) Marker3D를 그대로 따라간다.
     /// 발사 방향(조준)은 그대로 카메라 정면을 쓰므로 모델 각도/반동 킥이 조준
     /// 정확도에 영향을 주지 않고, 스폰 위치만 총구에서 자연스럽게 이어져 보인다.</summary>
-    [Export] public NodePath MuzzlePointPath = "Camera3D/ShotgunViewModel/Model/MuzzlePoint";
+    [Export] public NodePath MuzzlePointPath = "Camera3D/ShotgunViewModel/Model/BarrelHinge/MuzzlePoint";
     /// <summary>눈금 간 최대 도달 가능 오차(secondsPerBeat / 16) 대비 비율(0~1).
     /// 1을 넘으면 그 등급이 사실상 항상 나와버리니 넘기지 말 것 — SlotTimingWindow.FromBeatRatios 참고.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public double PerfectToleranceRatio = 0.35;
@@ -141,6 +141,13 @@ public partial class PlayerCombat : Node
     /// HeldWeaponId가 null이 아닐 때만 의미 있음. JudgmentMade 점과 같은 기준(그
     /// 순간의 실제 라벨)이라 잔상이 그 점에서 끊김 없이 이어져 그려진다.</summary>
     public double HeldStartLabel => _heldPressLabel;
+
+    /// <summary>지금 우클릭 차지 중이면 그 경과 시간(초), 아니면 0 — HeldWeaponId와
+    /// 달리 MinHoldRatio 문턱 이전부터 값이 올라간다. ShotgunViewModel이 폴링해서
+    /// 차지 시간에 비례해 총열이 달아오르는 이펙트를 내는 데 쓴다.</summary>
+    public double ChargeHeldSeconds => _heldWeaponId is not null
+        ? _conductor.SongPositionSeconds - _heldPressSeconds
+        : 0.0;
 
     /// <summary>지금 살아있는 버프 전부(등록 순) — SkillCaster가 들고 있는 BuffTracker
     /// 상태를 그대로 노출. BuffBar UI가 폴링해서 아이콘(네모 칸) + 지속시간 바로

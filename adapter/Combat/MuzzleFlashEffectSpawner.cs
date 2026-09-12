@@ -16,7 +16,7 @@ public static class MuzzleFlashEffectSpawner
 
     /// <summary>총구 지점 그 자체보다 살짝 더 앞(-Z, 총구가 향하는 방향)에 스폰해서
     /// 총열 메쉬와 겹쳐 보이지 않게 한다.</summary>
-    private const float ForwardOffset = 0.08f;
+    private const float ForwardOffset = 0.14f;
 
     public static void Spawn(Node3D muzzlePoint)
     {

@@ -78,8 +78,10 @@ public partial class FpsController : CharacterBody3D
 
     /// <summary>Shake()가 호출될 때마다 같이 발신 — ShotgunViewModel이 발사 반동
     /// 킥 애니메이션을 트리거하는 데 구독한다. Shake는 지금 산탄총 발사에서만
-    /// 호출되므로 곧 "무기 발사됨" 신호와 같다.</summary>
-    public event Action? WeaponFired;
+    /// 호출되므로 곧 "무기 발사됨" 신호와 같다. 인자는 반동 강도 배율(1=평소) —
+    /// 차지 공격을 오래 누를수록 SkillCaster가 더 큰 값을 넘겨서 총 모델 자체의
+    /// 킥이 더 커지게 한다(화면 흔들림 세기 자체는 Shake의 trauma 인자로 별개).</summary>
+    public event Action<float>? WeaponFired;
 
     public override void _Ready()
     {
@@ -95,8 +97,9 @@ public partial class FpsController : CharacterBody3D
     }
 
     /// <summary>화면 흔들림 한 번 추가(누적, 최대 1) — SkillCaster가 산탄총을 쏠
-    /// 때마다 호출.</summary>
-    public void Shake(float trauma)
+    /// 때마다 호출. recoilStrength(1=평소)는 화면 흔들림 자체에는 영향을 안 주고
+    /// WeaponFired 구독자(ShotgunViewModel의 총 모델 반동)에게만 전달된다.</summary>
+    public void Shake(float trauma, float recoilStrength = 1f)
     {
         _shakeTrauma = Mathf.Min(1f, _shakeTrauma + trauma);
 
@@ -107,7 +110,7 @@ public partial class FpsController : CharacterBody3D
         rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
         Camera.Rotation = rot;
 
-        WeaponFired?.Invoke();
+        WeaponFired?.Invoke(recoilStrength);
     }
 
     public override void _Process(double delta)

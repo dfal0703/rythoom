@@ -70,6 +70,12 @@ public sealed class SkillCaster
     /// (DamageCalculator.ChargeDamageScale 참고).</summary>
     private const double ShotgunFullChargeBeats = 2.0;
 
+    /// <summary>차지를 끝까지(fullChargeSeconds) 채웠을 때 총 모델 반동에 추가로
+    /// 곱해지는 배율 — 1(안 채움)~1+이 값(꽉 채움) 사이로 선형 보간된다.
+    /// FpsController.WeaponFired로 전달돼 ShotgunViewModel의 반동 킥 크기를
+    /// 키운다(화면 흔들림 자체는 안 변함).</summary>
+    private const float ChargeRecoilExtraMultiplier = 1.0f;
+
     /// <summary>산탄총 콤보 스킬 "산탄 난사"(shotgun_spray) — 발동 즉시 탄창이
     /// 최대로 채워지고, 3초 동안 ShotgunSprayIntervalSeconds(0.15초)마다 자동으로
     /// 일반탄이 나간다(판정 고정 Perfect, 탄약 소모 없음). MaxTier=1이라 재발동해도
@@ -250,9 +256,13 @@ public sealed class SkillCaster
         {
             case WeaponKind.Shotgun:
                 double fullChargeSeconds = _conductor.SecondsPerBeat * ShotgunFullChargeBeats;
+                // 오래 누를수록 반동도 커지게 — 데미지 스케일과 같은 fullChargeSeconds
+                // 기준을 쓰되, 반동 배율은 최대 1+ChargeRecoilExtraMultiplier(2배)까지만.
+                float recoilStrength = 1f + (float)Mathf.Clamp(heldSeconds / fullChargeSeconds, 0.0, 1.0) * ChargeRecoilExtraMultiplier;
                 FireShotgun(weapon,
                     DamageCalculator.WeaponChargePelletDamage(weapon, grade, heldSeconds, fullChargeSeconds),
-                    DamageCalculator.WeaponChargePelletCount(weapon));
+                    DamageCalculator.WeaponChargePelletCount(weapon),
+                    recoilStrength);
                 break;
             default:
                 GD.Print($"[SkillCaster] {weapon.DisplayName} 차지 공격 — 아직 구현되지 않음(TODO)");
@@ -269,7 +279,7 @@ public sealed class SkillCaster
     /// 산탄 강화 배율은 반드시 이 메서드 한 곳에서만 곱한다 — 모든 발사 경로가
     /// 반드시 FireShotgun을 거치게 해서 새 발사 경로가 추가돼도 배율 적용을
     /// 빠뜨릴 수 없게 한다.</summary>
-    private void FireShotgun(WeaponDefinition weapon, double damagePerPellet, int pelletCount)
+    private void FireShotgun(WeaponDefinition weapon, double damagePerPellet, int pelletCount, float recoilStrength = 1f)
     {
         if (!_shotgunAmmo.TryConsume(_conductor.SongPositionSeconds))
             return;
@@ -282,11 +292,11 @@ public sealed class SkillCaster
             // pelletCount를 그대로 넘겨서(기본 공격이면 weapon.PelletCount, 차지
             // 공격이면 ChargePelletCountMultiplier가 이미 곱해진 값) 지뢰탄이 차지
             // 보너스 위에 자기 배율을 곱하게 한다.
-            FireShotgunMines(weapon, boosted, pelletCount);
+            FireShotgunMines(weapon, boosted, pelletCount, recoilStrength);
             return;
         }
 
-        FireShotgunPellets(weapon, boosted, pelletCount);
+        FireShotgunPellets(weapon, boosted, pelletCount, recoilStrength: recoilStrength);
     }
 
     /// <summary>산탄총 발사 — 카메라 정면 기준 SpreadDegrees 원뿔 안에 무작위 방향으로
@@ -294,9 +304,9 @@ public sealed class SkillCaster
     /// (Projectile)를 그대로 재사용(이동/충돌/데미지 로직 변경 없음) — Configure의
     /// elementId 자리에 무기 ID를 그대로 태워서 색 표시(ElementColor.For)와
     /// IDamageable.TakeDamage에 동일하게 흘려보낸다.</summary>
-    private void FireShotgunPellets(WeaponDefinition weapon, double damagePerPellet, int pelletCount, bool burning = false)
+    private void FireShotgunPellets(WeaponDefinition weapon, double damagePerPellet, int pelletCount, bool burning = false, float recoilStrength = 1f)
     {
-        _controller.Shake(ShotgunFireShakeTrauma);
+        _controller.Shake(ShotgunFireShakeTrauma, recoilStrength);
 
         var camera = _controller.Camera;
         Vector3 forward = -camera.GlobalTransform.Basis.Z;
@@ -328,9 +338,9 @@ public sealed class SkillCaster
     /// 적을 직접 맞히면 즉시 터지고, 빗나가면 그 자리에 착지해 잠깐 뒤 무장되는
     /// 근접신관 지뢰가 된다. 스프레드는 조준 각도(바닥/정면 등)와 무관하게 항상
     /// 같다.</summary>
-    private void FireShotgunMines(WeaponDefinition weapon, double damagePerPellet, int basePelletCount)
+    private void FireShotgunMines(WeaponDefinition weapon, double damagePerPellet, int basePelletCount, float recoilStrength = 1f)
     {
-        _controller.Shake(ShotgunFireShakeTrauma);
+        _controller.Shake(ShotgunFireShakeTrauma, recoilStrength);
 
         var camera = _controller.Camera;
         Vector3 forward = -camera.GlobalTransform.Basis.Z;

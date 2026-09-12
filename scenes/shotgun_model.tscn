@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=14 format=3]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gunmetal"]
 albedo_color = Color(0.07, 0.07, 0.08, 1)
@@ -16,6 +16,14 @@ roughness = 0.35
 
 [sub_resource type="BoxMesh" id="BoxMesh_receiver"]
 size = Vector3(0.095, 0.105, 0.24)
+
+[sub_resource type="BoxMesh" id="BoxMesh_boostplate"]
+size = Vector3(0.101, 0.111, 0.015)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bardark"]
+albedo_color = Color(0.05, 0.05, 0.06, 1)
+metallic = 0.6
+roughness = 0.4
 
 [sub_resource type="BoxMesh" id="BoxMesh_stock"]
 size = Vector3(0.075, 0.1, 0.28)
@@ -51,6 +59,21 @@ height = 0.025
 mesh = SubResource("BoxMesh_receiver")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
+[node name="BoostPlate1" type="MeshInstance3D" parent="Receiver"]
+position = Vector3(0, 0, -0.07)
+mesh = SubResource("BoxMesh_boostplate")
+surface_material_override/0 = SubResource("StandardMaterial3D_bardark")
+
+[node name="BoostPlate2" type="MeshInstance3D" parent="Receiver"]
+position = Vector3(0, 0, 0)
+mesh = SubResource("BoxMesh_boostplate")
+surface_material_override/0 = SubResource("StandardMaterial3D_bardark")
+
+[node name="BoostPlate3" type="MeshInstance3D" parent="Receiver"]
+position = Vector3(0, 0, 0.07)
+mesh = SubResource("BoxMesh_boostplate")
+surface_material_override/0 = SubResource("StandardMaterial3D_bardark")
+
 [node name="Stock" type="MeshInstance3D" parent="."]
 position = Vector3(0, -0.008, 0.26)
 rotation_degrees = Vector3(7, 0, 0)
@@ -62,39 +85,42 @@ position = Vector3(0, -0.07, 0)
 mesh = SubResource("BoxMesh_guard")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
-[node name="Pump" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.032, -0.34)
+[node name="BarrelHinge" type="Node3D" parent="."]
+position = Vector3(0, 0, -0.13)
+
+[node name="Pump" type="MeshInstance3D" parent="BarrelHinge"]
+position = Vector3(0, -0.032, -0.21)
 mesh = SubResource("BoxMesh_pump")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunwood")
 
-[node name="BarrelLeft" type="MeshInstance3D" parent="."]
-position = Vector3(-0.026, 0.028, -0.4)
+[node name="BarrelLeft" type="MeshInstance3D" parent="BarrelHinge"]
+position = Vector3(-0.026, 0.028, -0.27)
 rotation_degrees = Vector3(-90, 0, 0)
 mesh = SubResource("CylinderMesh_barrel")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
-[node name="BarrelRight" type="MeshInstance3D" parent="."]
-position = Vector3(0.026, 0.028, -0.4)
+[node name="BarrelRight" type="MeshInstance3D" parent="BarrelHinge"]
+position = Vector3(0.026, 0.028, -0.27)
 rotation_degrees = Vector3(-90, 0, 0)
 mesh = SubResource("CylinderMesh_barrel")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
-[node name="MagazineTube" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.032, -0.36)
+[node name="MagazineTube" type="MeshInstance3D" parent="BarrelHinge"]
+position = Vector3(0, -0.032, -0.23)
 rotation_degrees = Vector3(-90, 0, 0)
 mesh = SubResource("CylinderMesh_magtube")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
-[node name="MagazineCap" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.032, -0.6)
+[node name="MagazineCap" type="MeshInstance3D" parent="BarrelHinge"]
+position = Vector3(0, -0.032, -0.47)
 rotation_degrees = Vector3(-90, 0, 0)
 mesh = SubResource("CylinderMesh_magcap")
 surface_material_override/0 = SubResource("StandardMaterial3D_gunmetal")
 
-[node name="FrontSight" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.045, -0.65)
+[node name="FrontSight" type="MeshInstance3D" parent="BarrelHinge"]
+position = Vector3(0, 0.045, -0.52)
 mesh = SubResource("SphereMesh_beadsight")
 surface_material_override/0 = SubResource("StandardMaterial3D_brass")
 
-[node name="MuzzlePoint" type="Marker3D" parent="."]
-position = Vector3(0, 0.028, -0.68)
+[node name="MuzzlePoint" type="Marker3D" parent="BarrelHinge"]
+position = Vector3(0, 0.028, -0.55)
