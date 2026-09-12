@@ -149,9 +149,9 @@ public partial class ShotgunViewModel : Node3D
     /// 변화가 눈에 보인다.</summary>
     [Export] public Color BoostPlateLitColor = new(1f, 0.1f, 0.08f);
     [Export] public float BoostPlateLerpSpeed = 10f;
-    [Export] public float BoostPlateMaxEmissionEnergy = 2f;
+    [Export] public float BoostPlateMaxEmissionEnergy = 3.5f;
     [Export] public float BoostPlateHumSpeed = 6f;
-    [Export] public float BoostPlateHumAmount = 0.7f;
+    [Export] public float BoostPlateHumAmount = 0.95f;
 
     private Node3D _model = null!;
     private Node3D _hands = null!;
