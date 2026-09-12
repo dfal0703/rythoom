@@ -22,7 +22,7 @@ public sealed class SkillCaster
     private readonly Conductor _conductor;
     private readonly PackedScene _projectileScene;
     private readonly PackedScene _shotgunMineScene;
-    private readonly float _muzzleOffset;
+    private readonly Node3D _muzzlePoint;
 
     /// <summary>산탄총 콤보 스킬 "산탄 강화"(shotgun_boost) — 재발동마다 단계가
     /// 1→2→3으로 오르고 지속시간이 9초로 갱신되는 중첩형 버프. 실제 데미지 배율은
@@ -44,6 +44,13 @@ public sealed class SkillCaster
     /// 자동발사/충격탄 반동샷 전부 이 둘을 거침)에서 한 번씩 호출한다. 다른
     /// 무기(레이저/저격/근접)는 아직 이 발사 경로를 안 쓰므로 흔들리지 않는다.</summary>
     private const float ShotgunFireShakeTrauma = 0.8f;
+
+    /// <summary>총구(MuzzlePoint)가 화면 오른쪽에 치우쳐 있어서, 펠릿이 카메라 정면과
+    /// 평행하게만 나가면 조준선(화면 중앙)보다 계속 오른쪽으로 치우쳐 보인다. 실제
+    /// FPS들이 쓰는 "수렴 거리" 트릭 — 이 거리에서 카메라 정면 조준점을 향하는
+    /// 방향으로 쏘면, 그 거리 근방에서는 조준선과 정확히 일치하고 더 가깝거나 먼
+    /// 거리에서만 아주 미세하게 어긋난다.</summary>
+    private const float MuzzleConvergenceDistance = 18f;
 
     private const string ShotgunMineId = "shotgun_mine";
     /// <summary>"지뢰탄" 콤보로 충전된 한 발의 스프레드/펠릿 수 배율 — 일반탄
@@ -125,14 +132,14 @@ public sealed class SkillCaster
     private bool _shotgunMineCharged;
 
     public SkillCaster(FpsController controller, GameManager gameManager, Conductor conductor,
-        PackedScene projectileScene, PackedScene shotgunMineScene, float muzzleOffset)
+        PackedScene projectileScene, PackedScene shotgunMineScene, Node3D muzzlePoint)
     {
         _controller = controller;
         _gameManager = gameManager;
         _conductor = conductor;
         _projectileScene = projectileScene;
         _shotgunMineScene = shotgunMineScene;
-        _muzzleOffset = muzzleOffset;
+        _muzzlePoint = muzzlePoint;
 
         _shotgunAmmo = _gameManager.TryGetWeapon("shotgun", out WeaponDefinition shotgunDef)
             ? new AmmoMagazine(shotgunDef.MaxAmmo, shotgunDef.ReloadSeconds)
@@ -293,11 +300,12 @@ public sealed class SkillCaster
 
         var camera = _controller.Camera;
         Vector3 forward = -camera.GlobalTransform.Basis.Z;
-        Vector3 spawnPosition = camera.GlobalPosition + forward * _muzzleOffset;
+        Vector3 spawnPosition = _muzzlePoint.GlobalPosition;
+        Vector3 aimDirection = ConvergedAimDirection(camera.GlobalPosition, forward, spawnPosition);
 
         for (int i = 0; i < pelletCount; i++)
         {
-            Vector3 direction = RandomSpreadDirection(forward, weapon.SpreadDegrees);
+            Vector3 direction = RandomSpreadDirection(aimDirection, weapon.SpreadDegrees);
 
             var pellet = _projectileScene.Instantiate<Projectile>();
             pellet.Configure(direction, damagePerPellet, weapon.Id, burning);
@@ -307,6 +315,7 @@ public sealed class SkillCaster
             pellet.GlobalPosition = spawnPosition;
         }
 
+        MuzzleFlashEffectSpawner.Spawn(_controller, spawnPosition, aimDirection);
         GD.Print($"[SkillCaster] {weapon.DisplayName} 발사! (펠릿 {pelletCount}개, 발당 {damagePerPellet:0.#})");
     }
 
@@ -325,7 +334,8 @@ public sealed class SkillCaster
 
         var camera = _controller.Camera;
         Vector3 forward = -camera.GlobalTransform.Basis.Z;
-        Vector3 spawnPosition = camera.GlobalPosition + forward * _muzzleOffset;
+        Vector3 spawnPosition = _muzzlePoint.GlobalPosition;
+        Vector3 aimDirection = ConvergedAimDirection(camera.GlobalPosition, forward, spawnPosition);
 
         int pelletCount = Mathf.Max(1, Mathf.RoundToInt(basePelletCount * ShotgunMinePelletCountMultiplier));
         double spreadDegrees = weapon.SpreadDegrees * ShotgunMineSpreadMultiplier;
@@ -333,7 +343,7 @@ public sealed class SkillCaster
 
         for (int i = 0; i < pelletCount; i++)
         {
-            Vector3 direction = RandomSpreadDirection(forward, spreadDegrees);
+            Vector3 direction = RandomSpreadDirection(aimDirection, spreadDegrees);
 
             var mine = _shotgunMineScene.Instantiate<ShotgunMine>();
             mine.Configure(direction, mineDamage, weapon.Id);
@@ -341,8 +351,16 @@ public sealed class SkillCaster
             mine.GlobalPosition = spawnPosition;
         }
 
+        MuzzleFlashEffectSpawner.Spawn(_controller, spawnPosition, aimDirection);
         GD.Print($"[SkillCaster] 산탄 지뢰 발사! (지뢰 {pelletCount}개, 개당 {mineDamage:0.#})");
     }
+
+    /// <summary>총구(spawnPosition)에서, 카메라가 정면으로 MuzzleConvergenceDistance
+    /// 만큼 나아간 지점(조준점)을 향하는 방향. 총구가 카메라 중심에서 옆으로 떨어져
+    /// 있어도(ShotgunViewModel이 화면 오른쪽에 있음) 이 거리 근방에서는 조준선과
+    /// 일치하게 만든다.</summary>
+    private static Vector3 ConvergedAimDirection(Vector3 cameraPosition, Vector3 forward, Vector3 spawnPosition) =>
+        (cameraPosition + forward * MuzzleConvergenceDistance - spawnPosition).Normalized();
 
     /// <summary>forward를 중심으로 한 반각 spreadDegrees짜리 원뿔 안 무작위 방향.
     /// spreadDegrees가 0 이하면(레이저/저격 등 향후 무기) 그냥 forward 그대로.</summary>

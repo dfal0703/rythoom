@@ -40,7 +40,11 @@ public partial class PlayerCombat : Node
 {
     [Export] public PackedScene? ProjectileScene;
     [Export] public PackedScene? ShotgunMineScene;
-    [Export] public float MuzzleOffset = 0.8f;
+    /// <summary>산탄총 펠릿/지뢰가 실제로 스폰되는 지점 — 카메라 기준 고정 거리가
+    /// 아니라 ShotgunViewModel의 총구(두 총열 사이) Marker3D를 그대로 따라간다.
+    /// 발사 방향(조준)은 그대로 카메라 정면을 쓰므로 모델 각도/반동 킥이 조준
+    /// 정확도에 영향을 주지 않고, 스폰 위치만 총구에서 자연스럽게 이어져 보인다.</summary>
+    [Export] public NodePath MuzzlePointPath = "Camera3D/ShotgunViewModel/Model/MuzzlePoint";
     /// <summary>눈금 간 최대 도달 가능 오차(secondsPerBeat / 16) 대비 비율(0~1).
     /// 1을 넘으면 그 등급이 사실상 항상 나와버리니 넘기지 말 것 — SlotTimingWindow.FromBeatRatios 참고.</summary>
     [Export(PropertyHint.Range, "0,1,0.01")] public double PerfectToleranceRatio = 0.35;
@@ -176,10 +180,11 @@ public partial class PlayerCombat : Node
         _inputBuffer = GetNode<InputBuffer>("/root/InputBuffer");
         _gameManager = GetNode<GameManager>("/root/GameManager");
         _controller = GetParent<FpsController>();
+        var muzzlePoint = _controller.GetNode<Node3D>(MuzzlePointPath);
         _skillCaster = new SkillCaster(_controller, _gameManager, _conductor,
             ProjectileScene ?? GD.Load<PackedScene>("res://scenes/projectile.tscn"),
             ShotgunMineScene ?? GD.Load<PackedScene>("res://scenes/shotgun_mine.tscn"),
-            MuzzleOffset);
+            muzzlePoint);
 
         _inputBuffer.BasicAttackPressed += OnBasicAttackPressed;
         _inputBuffer.ChargeAttackPressed += OnChargeAttackPressed;

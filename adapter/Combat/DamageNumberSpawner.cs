@@ -9,13 +9,13 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public static class DamageNumberSpawner
 {
-    private static PackedScene? _scene;
+	private static PackedScene? _scene;
 
-    public static void Spawn(Node caller, Vector3 position, double amount, string elementId)
-    {
-        Vector3 jitteredPosition = position + new Vector3(
-            (GD.Randf() - 0.5f) * 0.3f, 0f, (GD.Randf() - 0.5f) * 0.3f);
-        EffectSpawnerHelper.SpawnAt<DamageNumber>(caller, ref _scene,
-            "res://scenes/damage_number.tscn", jitteredPosition, n => n.Configure(amount, elementId));
-    }
+	public static void Spawn(Node caller, Vector3 position, double amount, string elementId)
+	{
+		Vector3 jitteredPosition = position + new Vector3(
+			(GD.Randf() - 0.5f) * 0.3f, 0f, (GD.Randf() - 0.5f) * 0.3f);
+		EffectSpawnerHelper.SpawnAt<DamageNumber>(caller, ref _scene,
+			"res://scenes/damage_number.tscn", jitteredPosition, n => n.Configure(amount, elementId));
+	}
 }

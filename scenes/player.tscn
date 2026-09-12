@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://adapter/Player/FpsController.cs" id="1"]
 [ext_resource type="Script" path="res://adapter/Player/PlayerCombat.cs" id="2"]
@@ -17,6 +17,8 @@
 [ext_resource type="Script" path="res://adapter/UI/InteractionPrompt.cs" id="17"]
 [ext_resource type="Script" path="res://adapter/UI/SkillGuideHud.cs" id="18"]
 [ext_resource type="Script" path="res://adapter/UI/DeathScreen.cs" id="19"]
+[ext_resource type="Script" path="res://adapter/Player/ShotgunViewModel.cs" id="20"]
+[ext_resource type="PackedScene" path="res://scenes/shotgun_model.tscn" id="21"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.4
@@ -57,6 +59,13 @@ mesh = SubResource("SphereMesh_1")
 [node name="RightOrb" type="MeshInstance3D" parent="Camera3D/Hands"]
 position = Vector3(0.3, -0.25, -0.6)
 mesh = SubResource("SphereMesh_1")
+
+[node name="ShotgunViewModel" type="Node3D" parent="Camera3D"]
+position = Vector3(0.3, -0.28, -0.55)
+rotation_degrees = Vector3(2, -8, 0)
+script = ExtResource("20")
+
+[node name="Model" parent="Camera3D/ShotgunViewModel" instance=ExtResource("21")]
 
 [node name="Combat" type="Node" parent="."]
 unique_name_in_owner = true

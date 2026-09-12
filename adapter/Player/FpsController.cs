@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Combat;
@@ -65,6 +66,21 @@ public partial class FpsController : CharacterBody3D
     private float _shakeTrauma;
     private Vector3 _cameraBasePosition;
 
+    /// <summary>화면 전체가 위로 살짝 튀었다 가라앉는 방향성 반동 — 위의 Shake는
+    /// 무작위 흔들림(피치 축은 안 건드림)이고, 이건 그 위에 얹는 "킥"이다. 마우스가
+    /// 실제로 쓰는 피치(Camera.Rotation.X)를 절대값으로 덮어쓰지 않고 RotateX
+    /// 델타만 더하는 방식이라, 회복되는 동안에도 마우스 조작과 그대로 합성된다 —
+    /// 연사 중 여러 번 쌓이면 자연스럽게 반동이 누적되는(클라임) 효과도 겸한다.</summary>
+    [Export] public float RecoilKickDegrees = 4.5f;
+    [Export] public float RecoilRecoverySpeed = 11f;
+
+    private float _recoilPitchOffset;
+
+    /// <summary>Shake()가 호출될 때마다 같이 발신 — ShotgunViewModel이 발사 반동
+    /// 킥 애니메이션을 트리거하는 데 구독한다. Shake는 지금 산탄총 발사에서만
+    /// 호출되므로 곧 "무기 발사됨" 신호와 같다.</summary>
+    public event Action? WeaponFired;
+
     public override void _Ready()
     {
         FloorMaxAngle = Mathf.DegToRad(FloorMaxAngleDegrees);
@@ -83,33 +99,54 @@ public partial class FpsController : CharacterBody3D
     public void Shake(float trauma)
     {
         _shakeTrauma = Mathf.Min(1f, _shakeTrauma + trauma);
+
+        float kick = Mathf.DegToRad(RecoilKickDegrees);
+        _recoilPitchOffset += kick;
+        Camera.RotateX(kick);
+        var rot = Camera.Rotation;
+        rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
+        Camera.Rotation = rot;
+
+        WeaponFired?.Invoke();
     }
 
     public override void _Process(double delta)
     {
-        if (_shakeTrauma <= 0f)
-            return;
-
-        _shakeTrauma = Mathf.Max(0f, _shakeTrauma - ShakeDecayPerSecond * (float)delta);
-        float amount = _shakeTrauma;
-        double now = Time.GetTicksMsec() / 1000.0;
-
-        float offsetX = FlickerNoise.Value(now * 45.0) * ShakeMaxOffset * amount;
-        float offsetY = FlickerNoise.Value(now * 45.0 + 5.7) * ShakeMaxOffset * amount;
-        Camera.Position = _cameraBasePosition + new Vector3(offsetX, offsetY, 0f);
-
-        var rot = Camera.Rotation;
-        rot.Y = FlickerNoise.Value(now * 35.0 + 4.1) * Mathf.DegToRad(ShakeMaxYawDegrees) * amount;
-        rot.Z = FlickerNoise.Value(now * 35.0 + 1.3) * Mathf.DegToRad(ShakeMaxRollDegrees) * amount;
-        Camera.Rotation = rot;
-
-        if (_shakeTrauma <= 0f)
+        if (_shakeTrauma > 0f)
         {
-            Camera.Position = _cameraBasePosition;
-            var restRot = Camera.Rotation;
-            restRot.Y = 0f;
-            restRot.Z = 0f;
-            Camera.Rotation = restRot;
+            _shakeTrauma = Mathf.Max(0f, _shakeTrauma - ShakeDecayPerSecond * (float)delta);
+            float amount = _shakeTrauma;
+            double now = Time.GetTicksMsec() / 1000.0;
+
+            float offsetX = FlickerNoise.Value(now * 45.0) * ShakeMaxOffset * amount;
+            float offsetY = FlickerNoise.Value(now * 45.0 + 5.7) * ShakeMaxOffset * amount;
+            Camera.Position = _cameraBasePosition + new Vector3(offsetX, offsetY, 0f);
+
+            var rot = Camera.Rotation;
+            rot.Y = FlickerNoise.Value(now * 35.0 + 4.1) * Mathf.DegToRad(ShakeMaxYawDegrees) * amount;
+            rot.Z = FlickerNoise.Value(now * 35.0 + 1.3) * Mathf.DegToRad(ShakeMaxRollDegrees) * amount;
+            Camera.Rotation = rot;
+
+            if (_shakeTrauma <= 0f)
+            {
+                Camera.Position = _cameraBasePosition;
+                var restRot = Camera.Rotation;
+                restRot.Y = 0f;
+                restRot.Z = 0f;
+                Camera.Rotation = restRot;
+            }
+        }
+
+        if (_recoilPitchOffset > 0f)
+        {
+            float decayed = _recoilPitchOffset * Mathf.Exp(-RecoilRecoverySpeed * (float)delta);
+            float recoveryDelta = decayed - _recoilPitchOffset;
+            Camera.RotateX(recoveryDelta);
+            var rot = Camera.Rotation;
+            rot.X = Mathf.Clamp(rot.X, Mathf.DegToRad(-89f), Mathf.DegToRad(89f));
+            Camera.Rotation = rot;
+
+            _recoilPitchOffset = decayed > Mathf.DegToRad(0.01f) ? decayed : 0f;
         }
     }
 

@@ -9,50 +9,50 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public partial class DeathPuffEffect : Node3D
 {
-    [Export] public float Duration = 0.5f;
-    [Export] public float DriftDistance = 0.3f;
-    [Export] public float EndScale = 2.0f;
+	[Export] public float Duration = 0.5f;
+	[Export] public float DriftDistance = 0.3f;
+	[Export] public float EndScale = 2.0f;
 
-    public override void _Ready()
-    {
-        var rng = new RandomNumberGenerator();
-        rng.Randomize();
+	public override void _Ready()
+	{
+		var rng = new RandomNumberGenerator();
+		rng.Randomize();
 
-        foreach (Node child in GetChildren())
-        {
-            if (child is not MeshInstance3D puff || puff.MaterialOverride is not StandardMaterial3D sharedMaterial)
-                continue;
+		foreach (Node child in GetChildren())
+		{
+			if (child is not MeshInstance3D puff || puff.MaterialOverride is not StandardMaterial3D sharedMaterial)
+				continue;
 
-            // 여러 뭉치가 재질을 그대로 공유하면 서로 알파를 덮어써버리니
-            // (ShardBurstEffect와 같은 이유) 뭉치마다 복제본을 붙인다.
-            var material = (StandardMaterial3D)sharedMaterial.Duplicate();
-            puff.MaterialOverride = material;
-            Color baseColor = material.AlbedoColor;
-            Vector3 startScale = puff.Scale;
+			// 여러 뭉치가 재질을 그대로 공유하면 서로 알파를 덮어써버리니
+			// (ShardBurstEffect와 같은 이유) 뭉치마다 복제본을 붙인다.
+			var material = (StandardMaterial3D)sharedMaterial.Duplicate();
+			puff.MaterialOverride = material;
+			Color baseColor = material.AlbedoColor;
+			Vector3 startScale = puff.Scale;
 
-            Vector3 drift = new Vector3(
-                rng.RandfRange(-1f, 1f),
-                rng.RandfRange(0.2f, 1f),
-                rng.RandfRange(-1f, 1f)).Normalized() * DriftDistance;
+			Vector3 drift = new Vector3(
+				rng.RandfRange(-1f, 1f),
+				rng.RandfRange(0.2f, 1f),
+				rng.RandfRange(-1f, 1f)).Normalized() * DriftDistance;
 
-            var tween = CreateTween();
-            tween.SetParallel(true);
-            tween.TweenProperty(puff, "position", puff.Position + drift, Duration)
-                .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
-            tween.TweenProperty(puff, "scale", startScale * EndScale, Duration)
-                .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
-            tween.TweenMethod(Callable.From<float>(a => SetAlpha(material, baseColor, a)), 1f, 0f, Duration)
-                .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);
-        }
+			var tween = CreateTween();
+			tween.SetParallel(true);
+			tween.TweenProperty(puff, "position", puff.Position + drift, Duration)
+				.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+			tween.TweenProperty(puff, "scale", startScale * EndScale, Duration)
+				.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+			tween.TweenMethod(Callable.From<float>(a => SetAlpha(material, baseColor, a)), 1f, 0f, Duration)
+				.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);
+		}
 
-        // processAlways: false — 기본값(true)은 일시정지와 무관하게 흐르므로, 파괴
-        // 대상 노드에 바인딩된 위 Tween(일시정지 시 자동 정지)과 타이밍이 어긋나
-        // 애니메이션이 안 끝났는데 먼저 사라질 수 있다.
-        GetTree().CreateTimer(Duration, processAlways: false).Timeout += QueueFree;
-    }
+		// processAlways: false — 기본값(true)은 일시정지와 무관하게 흐르므로, 파괴
+		// 대상 노드에 바인딩된 위 Tween(일시정지 시 자동 정지)과 타이밍이 어긋나
+		// 애니메이션이 안 끝났는데 먼저 사라질 수 있다.
+		GetTree().CreateTimer(Duration, processAlways: false).Timeout += QueueFree;
+	}
 
-    private static void SetAlpha(StandardMaterial3D material, Color baseColor, float alpha)
-    {
-        material.AlbedoColor = baseColor with { A = baseColor.A * alpha };
-    }
+	private static void SetAlpha(StandardMaterial3D material, Color baseColor, float alpha)
+	{
+		material.AlbedoColor = baseColor with { A = baseColor.A * alpha };
+	}
 }
