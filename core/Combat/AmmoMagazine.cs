@@ -60,13 +60,17 @@ public sealed class AmmoMagazine
 
     /// <summary>재장전 시작 — 이미 재장전 중이거나 탄창이 가득 찼으면 아무 일도
     /// 안 한다(R키를 아무 때나 눌러도 안전). durationMultiplier(기본 1배)로 평소보다
-    /// 오래 걸리는 재장전(과열 등)을 표현할 수 있다.</summary>
-    public void StartReload(double nowSeconds, double durationMultiplier = 1.0, bool overheated = false)
+    /// 오래 걸리는 재장전(과열 등)을 표현할 수 있다. reloadSecondsOverride를 주면
+    /// 생성자의 기본 reloadSeconds 대신 이번 한 번만 그 값을 기준 시간으로 쓴다 —
+    /// 잔탄이 얼마나 부족한지에 따라 재장전 시간을 다르게 걸고 싶은 호출부(예: 산탄총의
+    /// 잔탄 기반 재장전)가 매번 직접 계산해 넘긴다.</summary>
+    public void StartReload(double nowSeconds, double durationMultiplier = 1.0, bool overheated = false,
+        double? reloadSecondsOverride = null)
     {
         if (IsReloading(nowSeconds) || Ammo >= _maxAmmo)
             return;
         _reloading = true;
-        _currentReloadDurationSeconds = _reloadSeconds * durationMultiplier;
+        _currentReloadDurationSeconds = (reloadSecondsOverride ?? _reloadSeconds) * durationMultiplier;
         _reloadCompleteAtSeconds = nowSeconds + _currentReloadDurationSeconds;
         IsOverheated = overheated;
     }

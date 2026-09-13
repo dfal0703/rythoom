@@ -168,6 +168,12 @@ public partial class PlayerCombat : Node
     public int ShotgunMaxAmmo => _skillCaster.ShotgunMaxAmmo;
     public bool IsShotgunReloading => _skillCaster.IsShotgunReloading;
     public double ShotgunReloadRemainingRatio => _skillCaster.ShotgunReloadRemainingRatio;
+    /// <summary>이번 재장전의 삽탄 사이클 수/사이클당 고정 시간/그 외 네 동작
+    /// (열기·배출·닫기·펌프) 합산 고정 시간 — ShotgunViewModel이 삽탄 애니메이션
+    /// 반복 횟수와 각 구간 재생 속도를 여기 맞춘다.</summary>
+    public int ShotgunReloadCyclesTotal => _skillCaster.ShotgunReloadCyclesTotal;
+    public double ShotgunReloadNonInsertSeconds => _skillCaster.ShotgunReloadNonInsertSeconds;
+    public double ShotgunReloadInsertCycleSeconds => _skillCaster.ShotgunReloadInsertCycleSeconds;
 
     /// <summary>다음 한 발이 "지뢰탄" 콤보로 충전돼 있는지 — AmmoHud가 폴링해서
     /// 다음 발사될 탄약 아이콘을 빨간색으로 표시한다(2026-08-14 사용자 요청).</summary>

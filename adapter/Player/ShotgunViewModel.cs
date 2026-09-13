@@ -74,20 +74,28 @@ public partial class ShotgunViewModel : Node3D
 	[Export] public float BobRollDegrees = 1.0f;
 	[Export] public float BobSmoothingPerSecond = 8f;
 
-	/// <summary>재장전 모션 — 브레이크액션(총열 꺾기)으로 삽탄한 뒤 펌프 액션까지
-	/// 이어지는 4단계. 진행률(progress, PlayerCombat.ShotgunReloadRemainingRatio
-	/// 기반 — 과열로 2배 늘어난 재장전도 자동으로 맞춰짐) 구간을 넷으로 나눈다:
-	/// 1) [0, BreakOpenPhaseEnd] 총열이 꺾여 열림.
-	/// 2) [BreakOpenPhaseEnd, ShellLoadPhaseEnd] 열린 채로, 오른손이 약실 쪽으로
-	///    한 번 뻗어 셸 두 발(더블배럴이라 한 번에 2개)을 동시에 밀어넣는다 —
-	///    과열이든 아니든 항상 "한 번"만 반복(셸 개수를 다르게 두면 더블배럴
-	///    용량과 안 맞아 부자연스러움).
-	/// 3) [ShellLoadPhaseEnd, BarrelClosePhaseEnd] 총열이 닫힘.
-	/// 4) [BarrelClosePhaseEnd, 1] 펌프를 당겨 마무리하는 액션 — 평소엔 한 번,
-	///    과열이면 여러 번(OverheatPumpRackCycles) 반복해서 삽탄 개수는 같아도
-	///    과열 쪽이 더 버벅이는 것처럼 보이게 한다. 전체 틸트(숙임)/롤(총을
-	///    옆으로 눕혀 약실을 보여주는 각도, 총열이 열린 정도에 비례)도 과열
-	///    쪽이 더 크고, 좌우 흔들림도 추가된다.</summary>
+	/// <summary>재장전 모션 — 브레이크액션(총열 꺾기)으로 새 셸을 삽탄한 뒤 펌프
+	/// 액션까지 이어지는 4단계(빈 탄피 배출은 재장전이 아니라 발사 순간
+	/// ShellCasingEjectEffect가 담당 — SkillCaster.TriggerFireEffects 참고). 진행률
+	/// (progress, PlayerCombat.ShotgunReloadRemainingRatio 기반 — 과열로 늘어난
+	/// 재장전도 자동으로 맞춰짐)을 넷으로 나누되, 경계 지점 자체가 매 프레임
+	/// 동적으로 계산된다(아래 BreakOpenShare 등 참고):
+	/// 1) [0, breakOpenEnd] 총열이 꺾여 열림.
+	/// 2) [breakOpenEnd, insertEnd] 오른손이 약실로 뻗어 셸 두 발(더블배럴이라 한
+	///    번에 2개)씩 밀어넣는다 — 이번에 채워야 할 사이클 수
+	///    (PlayerCombat.ShotgunReloadCyclesTotal, 잔탄 부족분을 2로 올림 나눈
+	///    값이라 홀수 잔탄은 무시하고 사이클 하나를 더 채움)만큼 반복한다.
+	/// 3) [insertEnd, closeEnd] 총열이 닫힘.
+	/// 4) [closeEnd, 1] 펌프를 당겨 마무리하는 액션 — 평소엔 한 번, 과열이면
+	///    여러 번(OverheatPumpRackCycles) 반복해서 과열 쪽이 더 버벅이는 것처럼
+	///    보이게 한다.
+	///
+	/// 1)·3)·4)는 삽탄 사이클 수와 무관하게 항상 고정된 절대 시간
+	/// (PlayerCombat.ShotgunReloadNonInsertSeconds를 BreakOpenShare/CloseShare로
+	/// 나눈 몫, 나머지는 4)의 몫)을 차지하므로 재생 속도가 절대 바뀌지 않는다 —
+	/// 잔탄이 많이 부족해도 늘어나는 건 2)의 반복 "횟수"뿐이다. 전체 틸트(숙임)/
+	/// 롤(총을 옆으로 눕혀 약실을 보여주는 각도, 총열이 열린 정도에 비례)도
+	/// 과열 쪽이 더 크고, 좌우 흔들림도 추가된다.</summary>
 	[Export] public float NormalReloadTiltDegrees = 10f;
 	[Export] public float NormalReloadDropDistance = 0.03f;
 	[Export] public float OverheatReloadTiltDegrees = 20f;
@@ -106,9 +114,13 @@ public partial class ShotgunViewModel : Node3D
 	/// 로컬 좌표계에서 -X 회전이 총구 방향을 아래로 꺾기 때문(총열이 아래로
 	/// 처지며 열림).</summary>
 	[Export] public float BreakOpenAngleDegrees = 38f;
-	[Export] public float BreakOpenPhaseEnd = 0.15f;
-	[Export] public float ShellLoadPhaseEnd = 0.45f;
-	[Export] public float BarrelClosePhaseEnd = 0.6f;
+	/// <summary>PlayerCombat.ShotgunReloadNonInsertSeconds(열기·닫기·펌프 세 동작이
+	/// 합쳐서 차지하는 고정 시간) 중 열기/닫기 각각의 몫 — 둘을 합쳐 1을 넘지
+	/// 않아야 하며, 남는 몫은 전부 펌프 구간이 가져간다. 이 둘은 삽탄 사이클
+	/// 수와 무관하게 항상 고정된 절대 시간을 차지하므로, 잔탄이 부족해 사이클이
+	/// 늘어나도 이 동작들의 재생 속도는 절대 변하지 않는다.</summary>
+	[Export] public float BreakOpenShare = 0.35f;
+	[Export] public float CloseShare = 0.3f;
 	/// <summary>약실 목표 지점 — BarrelHinge 원점(피벗) 기준 로컬 Z 오프셋. 총열
 	/// 메시(BarrelLeft/Right)는 힌지 기준 z=[-0.545, 0.005] 범위를 차지하므로,
 	/// 이 값은 총열 뒤쪽 끝(z≈0)보다 살짝 더 리시버 쪽(양수)이어야 손/셸이
@@ -356,15 +368,29 @@ public partial class ShotgunViewModel : Node3D
 		float envelope = SnapEnvelope01(progress, 0.07f, 0.07f);
 		bool overheated = _combat.IsShotgunOverheated;
 
-		hingeAngleDegrees = ComputeHingeAngleDegrees(progress);
+		// 삽탄 사이클 수만큼 2)(삽탄) 구간만 길어지고, 나머지 세 동작은 항상 같은
+		// 고정 몫(nonInsertSeconds)을 차지한다 — canonicalTotal은 과열 배율이 빠진
+		// "기준" 총합이지만, 아래 경계는 전부 이 기준 대비 비율(진행률의 threshold)
+		// 이라 과열로 progress의 실제 시간 축이 통째로 늘어나도 그 비율은 그대로
+		// 적용된다(배율이 분자/분모에서 상쇄됨).
+		int cyclesTotal = _combat.ShotgunReloadCyclesTotal;
+		double nonInsertSeconds = _combat.ShotgunReloadNonInsertSeconds;
+		double insertSeconds = cyclesTotal * _combat.ShotgunReloadInsertCycleSeconds;
+		double canonicalTotal = System.Math.Max(0.0001, nonInsertSeconds + insertSeconds);
+
+		float breakOpenEnd = (float)(nonInsertSeconds * BreakOpenShare / canonicalTotal);
+		float insertEnd = breakOpenEnd + (float)(insertSeconds / canonicalTotal);
+		float closeEnd = insertEnd + (float)(nonInsertSeconds * CloseShare / canonicalTotal);
+
+		hingeAngleDegrees = ComputeHingeAngleDegrees(progress, breakOpenEnd, insertEnd, closeEnd);
 		float openFraction = -hingeAngleDegrees / BreakOpenAngleDegrees;
 
 		float loadProgress = Mathf.Clamp(
-			Mathf.InverseLerp(BreakOpenPhaseEnd, ShellLoadPhaseEnd, progress), 0f, 0.999f);
-		UpdateShellInsert(loadProgress, hingeAngleDegrees);
+			Mathf.InverseLerp(breakOpenEnd, insertEnd, progress), 0f, 0.999f);
+		UpdateShellInsert(loadProgress, cyclesTotal, hingeAngleDegrees);
 
 		int pumpCycles = overheated ? OverheatPumpRackCycles : NormalPumpRackCycles;
-		float pumpProgress = Mathf.Clamp(Mathf.InverseLerp(BarrelClosePhaseEnd, 1f, progress), 0f, 0.999f);
+		float pumpProgress = Mathf.Clamp(Mathf.InverseLerp(closeEnd, 1f, progress), 0f, 0.999f);
 		UpdatePumpRack(pumpProgress, pumpCycles);
 
 		if (overheated)
@@ -380,41 +406,48 @@ public partial class ShotgunViewModel : Node3D
 		return new Vector3(0f, -NormalReloadDropDistance * envelope, 0f);
 	}
 
-	/// <summary>진행률 기준 총열 힌지 각도 — 여는 구간에서 0→-BreakOpenAngleDegrees,
-	/// 삽탄 구간엔 열린 채 유지, 닫는 구간에서 다시 0으로, 그 이후(펌프 액션
-	/// 단계)는 계속 닫힌 채(0) 유지. 여는 쪽은 SnapOut01(홱 튕겨 열리듯 빠르게
-	/// 시작해 서서히 멈춤), 닫는 쪽은 SnapIn01(버티다가 마지막에 탁 닫힘)로
-	/// 비대칭 스냅을 줘서 부드러운 SmoothStep보다 훨씬 기계적으로 보이게 한다.</summary>
-	private float ComputeHingeAngleDegrees(float progress)
+	/// <summary>진행률 기준 총열 힌지 각도 — 여는 구간(0~breakOpenEnd)에서
+	/// 0→-BreakOpenAngleDegrees, 배출/삽탄 구간(~insertEnd)엔 열린 채 유지, 닫는
+	/// 구간(~closeEnd)에서 다시 0으로, 그 이후(펌프 액션 단계)는 계속 닫힌 채(0)
+	/// 유지. 여는 쪽은 SnapOut01(홱 튕겨 열리듯 빠르게 시작해 서서히 멈춤), 닫는
+	/// 쪽은 SnapIn01(버티다가 마지막에 탁 닫힘)로 비대칭 스냅을 줘서 부드러운
+	/// SmoothStep보다 훨씬 기계적으로 보이게 한다.</summary>
+	private float ComputeHingeAngleDegrees(float progress, float breakOpenEnd, float insertEnd, float closeEnd)
 	{
-		if (progress < BreakOpenPhaseEnd)
-			return -BreakOpenAngleDegrees * SnapOut01(progress / BreakOpenPhaseEnd);
-		if (progress < ShellLoadPhaseEnd)
+		if (progress < breakOpenEnd)
+			return -BreakOpenAngleDegrees * SnapOut01(progress / breakOpenEnd);
+		if (progress < insertEnd)
 			return -BreakOpenAngleDegrees;
-		if (progress < BarrelClosePhaseEnd)
-			return -BreakOpenAngleDegrees * (1f - SnapIn01((progress - ShellLoadPhaseEnd) / (BarrelClosePhaseEnd - ShellLoadPhaseEnd)));
+		if (progress < closeEnd)
+			return -BreakOpenAngleDegrees * (1f - SnapIn01((progress - insertEnd) / (closeEnd - insertEnd)));
 		return 0f;
 	}
 
-	/// <summary>셸 두 발을 동시에 밀어넣는 단 한 번의 주기(빈손→약실까지 뻗어
-	/// 밀어넣음→빈손). loadProgress는 총열이 열려 있는 삽탄 구간 안에서만 0~1로
-	/// 흐르는 하위 진행률이라, 손 동작이 항상 "총열이 열린 동안"에만 일어난다.
-	/// 목표 지점을 hingeAngleDegrees로 매번 다시 계산하므로(ComputeBreechTarget)
-	/// 총열이 어느 각도로 열려 있든 손이 항상 그 실제 약실 위치를 향해 뻗는다.
-	/// 셸은 반쯤 뻗었을 때부터 보였다가 약실에 닿는 순간(주기 중반) 사라진다.</summary>
-	private void UpdateShellInsert(float loadProgress, float hingeAngleDegrees)
+	/// <summary>셸 두 발씩 밀어넣는 주기를 cyclesTotal번 반복(빈손→약실까지 뻗어
+	/// 밀어넣음→빈손, UpdatePumpRack과 같은 사이클 나누기 패턴) — loadProgress는
+	/// 삽탄 구간 안에서만 0~1로 흐르는 하위 진행률이다. 목표 지점을
+	/// hingeAngleDegrees로 매번 다시 계산하므로(ComputeBreechTarget) 총열이 어느
+	/// 각도로 열려 있든 손이 항상 그 실제 약실 위치를 향해 뻗는다. 셸은 한 사이클
+	/// 안에서 반쯤 뻗었을 때부터 보였다가 약실에 닿는 순간(사이클 중반) 사라진다.</summary>
+	private void UpdateShellInsert(float loadProgress, int cyclesTotal, float hingeAngleDegrees)
 	{
-		float reach = SnapEnvelope01(loadProgress, 0.18f, 0.18f);
+		float cycleProgress = loadProgress * cyclesTotal;
+		float cyclePhase = cycleProgress - Mathf.Floor(cycleProgress);
+		float reach = SnapEnvelope01(cyclePhase, 0.18f, 0.18f);
 		Vector3 breechTarget = ComputeBreechTarget(hingeAngleDegrees);
 		_rightHand.Position = _rightHandRestPosition.Lerp(breechTarget, reach);
-		_reloadShellPair.Visible = loadProgress is > 0.12f and < 0.6f;
+		_reloadShellPair.Visible = cyclePhase is > 0.12f and < 0.6f;
+		ApplyReloadShellTilt(hingeAngleDegrees);
+	}
 
-		// 셸 자체도 총열이 꺾인 각도만큼 같이 기울여야 그 방향으로 넣는 것처럼
-		// 보인다 — RightHand가 고정된 90도 회전을 갖고 있어서 힌지 회전을 그대로
-		// 셸에 옮기면 축이 안 맞으므로, RightHand 기준(로컬)으로 변환한 회전을
-		// ReloadShellPair에 얹는다: R_local = RightHand⁻¹ · Rx(hinge) · RightHand.
-		// 이 컨젤게이션 덕분에 RightHand가 어떤 고정 회전을 갖든(축 대응을 손으로
-		// 계산할 필요 없이) 셸이 정확히 총열과 같은 양만큼 기운다.
+	/// <summary>ReloadShellPair(들려있는 셸)를 총열이 꺾인 각도만큼 같이 기울인다 —
+	/// RightHand가 고정된 90도 회전을 갖고 있어서 힌지 회전을 그대로 셸에 옮기면
+	/// 축이 안 맞으므로, RightHand 기준(로컬)으로 변환한 회전을 얹는다:
+	/// R_local = RightHand⁻¹ · Rx(hinge) · RightHand. 이 컨젤게이션 덕분에
+	/// RightHand가 어떤 고정 회전을 갖든(축 대응을 손으로 계산할 필요 없이) 셸이
+	/// 정확히 총열과 같은 양만큼 기운다.</summary>
+	private void ApplyReloadShellTilt(float hingeAngleDegrees)
+	{
 		Basis hingeRotation = new Basis(Vector3.Right, Mathf.DegToRad(hingeAngleDegrees));
 		Basis rightHandBasis = _rightHand.Basis;
 		_reloadShellPair.Basis = rightHandBasis.Inverse() * hingeRotation * rightHandBasis;
