@@ -33,6 +33,13 @@ public sealed class AmmoMagazine
     public int MaxAmmo => _maxAmmo;
     public int Ammo { get; private set; }
 
+    /// <summary>지금(또는 방금 끝난) 재장전이 실제로 걸리는 총 시간(초) —
+    /// durationMultiplier/reloadSecondsOverride가 반영된 최종값이라, 재장전 진행
+    /// 애니메이션이 사이클 수와 무관하게 항상 고정 시간을 차지해야 하는 구간
+    /// (ShotgunViewModel.UpdateReload)이 이 값을 기준으로 나머지 구간(예: 과열로
+    /// 늘어난 몫)을 역산하는 데 쓴다.</summary>
+    public double CurrentReloadDurationSeconds => _currentReloadDurationSeconds;
+
     /// <summary>지금(또는 방금 끝난) 재장전이 "과열"(배율이 곱해진) 재장전인지 —
     /// AmmoHud가 폴링해서 연기 이펙트를 보여주는 데 쓴다. 재장전이 끝나면 false로
     /// 돌아간다.</summary>

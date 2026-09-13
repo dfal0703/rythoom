@@ -16,10 +16,12 @@ public static class ShellCasingEjectEffectSpawner
     private const float EjectRightSpeed = 1.7f;
     private const float EjectUpSpeed = 1.1f;
     private const float EjectBackSpeed = 0.25f;
-    /// <summary>스폰 지점을 총구보다 오른쪽/아래로 살짝 옮겨 총열 메쉬 안이 아니라
-    /// 리시버 오른쪽(약실 부근)에서 튀어나오는 것처럼 보이게 한다.</summary>
+    /// <summary>스폰 지점을 총구보다 오른쪽/아래/뒤로 살짝 옮겨 총열 메쉬 안이
+    /// 아니라 리시버 오른쪽(약실 부근, 실제 배출구에 더 가까운 위치)에서
+    /// 튀어나오는 것처럼 보이게 한다(사용자 요청으로 뒤쪽 오프셋 추가).</summary>
     private const float SpawnRightOffset = 0.06f;
     private const float SpawnUpOffset = -0.03f;
+    private const float SpawnBackOffset = 0.18f;
 
     public static void Spawn(Node parentForTree, Vector3 spawnPosition, Basis referenceBasis)
     {
@@ -37,7 +39,7 @@ public static class ShellCasingEjectEffectSpawner
             (float)GD.RandRange(360.0, 620.0));
 
         parentForTree.GetTree().CurrentScene.AddChild(instance);
-        instance.GlobalPosition = spawnPosition + right * SpawnRightOffset + up * SpawnUpOffset;
+        instance.GlobalPosition = spawnPosition + right * SpawnRightOffset + up * SpawnUpOffset + back * SpawnBackOffset;
         instance.Launch(velocity, angularVelocityDegrees);
     }
 }

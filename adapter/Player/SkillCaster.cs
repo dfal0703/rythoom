@@ -51,11 +51,18 @@ public sealed class SkillCaster
     /// 부족분은 무시하고 사이클 하나를 더 채운다.</summary>
     private const int ShotgunPelletsPerReloadCycle = 2;
 
-    /// <summary>weapon.tres의 ReloadSeconds 중 총열 열기/배출/닫기/펌프(삽탄 사이클
-    /// 수와 무관하게 항상 고정 시간을 차지하는 나머지 네 동작) 몫 — 남는
-    /// (1-이 값)은 예전엔 삽탄에 배분됐지만 지금은 안 쓴다(아래
-    /// ShotgunReloadInsertCycleSeconds가 완전히 독립된 고정값이라서).</summary>
-    private const double ShotgunReloadNonInsertTimeShare = 0.6;
+    /// <summary>재장전 열기/닫기/펌프 세 동작 각각이 차지하는 절대 시간(초) —
+    /// 전부 weapon.tres와 무관한 고정 상수라서(삽탄 사이클과 같은 이유), 잔탄
+    /// 부족분·과열 여부와 무관하게 열기/닫기는 항상 이 값 그대로다. 펌프만
+    /// 예외 — ShotgunReloadTotalSeconds에서 열기/삽탄/닫기의 고정 시간을 뺀
+    /// 나머지를 전부 가져가므로, 과열로 총 시간이 늘어나면 이 값보다 오래
+    /// 걸린다(횟수가 아니라 재생 시간이 늘어남). PumpBaselineSeconds는 평소
+    /// (과열 아닐 때) 펌프 재생 시간과 정확히 같다 — 예전엔 0.525였는데
+    /// "펌프가 너무 느리다"는 피드백으로 줄였다(그만큼 전체 재장전 시간도
+    /// 조금 짧아짐).</summary>
+    private const double ShotgunReloadOpenBaselineSeconds = 0.525;
+    private const double ShotgunReloadCloseBaselineSeconds = 0.45;
+    private const double ShotgunReloadPumpBaselineTime = 0.3;
 
     /// <summary>삽탄 사이클 한 번(손을 약실로 뻗어 셸 두 발을 밀어넣고 빼는 동작)이
     /// 걸리는 절대 시간(초) — 잔탄 부족분/최대 탄약과 무관하게 항상 이 값 그대로라
@@ -96,6 +103,20 @@ public sealed class SkillCaster
     /// FpsController.WeaponFired로 전달돼 ShotgunViewModel의 반동 킥 크기를
     /// 키운다(화면 흔들림 자체는 안 변함).</summary>
     private const float ChargeRecoilExtraMultiplier = 1.0f;
+
+    /// <summary>차지를 끝까지 채웠을 때 총구 화염(MuzzleFlashEffect) 크기에 추가로
+    /// 곱해지는 배율 — 반동과 같은 chargeRatio(0~1)로 선형 보간되지만 별도 상수라
+    /// 반동과 독립적으로 "더 돋보이는" 정도를 조절할 수 있다(사용자 요청 — 처음엔
+    /// 1.0이었는데 "차이가 잘 안 보인다"는 피드백으로 1.8로 올림).</summary>
+    private const float ChargeMuzzleFlashExtraMultiplier = 1.8f;
+
+    /// <summary>산탄 난사 중 자동 발사되는 한 발의 총구 화염 크기 배율 — 빠르게
+    /// 연사되는 만큼 한 발 한 발이 확실히 눈에 띄어야 "난사 중"임이 강조된다
+    /// (사용자 요청 — 처음엔 1.6이었는데 "차이가 잘 안 보인다"는 피드백으로
+    /// 2.2로 올림). 화면 흔들림/반동에는 영향을 주지 않는다(0.15초 간격으로
+    /// 계속 흔들리면 산만해지므로 AutoFireShotgunSprayShot은 recoilStrength를
+    /// 그대로 기본값 1로 둔다).</summary>
+    private const float ShotgunSprayMuzzleFlashScale = 2.2f;
 
     /// <summary>산탄총 콤보 스킬 "산탄 난사"(shotgun_spray) — 발동 즉시 탄창이
     /// 최대로 채워지고, 3초 동안 ShotgunSprayIntervalSeconds(0.15초)마다 자동으로
@@ -147,17 +168,11 @@ public sealed class SkillCaster
     /// 전환 순간을 딱 한 번 잡아서 탄창을 강제로 비우고 재장전을 걸 때 쓴다.</summary>
     private bool _shotgunSprayWasActive;
 
-    /// <summary>산탄총 전용 탄창(잔탄 10발/재장전 1.5초 — shotgun.tres의
-    /// MaxAmmo/ReloadSeconds). 다른 무기는 MaxAmmo가 0이라 이 필드를 안 쓴다
+    /// <summary>산탄총 전용 탄창(잔탄은 shotgun.tres의 MaxAmmo, 재장전 시간은
+    /// ShotgunReloadOpenBaselineSeconds 등 이 클래스의 고정 상수 조합으로 계산 —
+    /// 아래 생성자 참고). 다른 무기는 MaxAmmo가 0이라 이 필드를 안 쓴다
     /// (FireBasicAttack/FireChargeAttack의 WeaponKind.Shotgun 분기에서만 소비).</summary>
     private readonly AmmoMagazine _shotgunAmmo;
-
-    /// <summary>생성자에서 무기 데이터 기준으로 한 번만 계산해둔다.
-    /// NonInsertSeconds(열기/배출/닫기/펌프 합산 몫)는 weapon.tres의 ReloadSeconds에서
-    /// 뽑은 고정값, InsertCycleSeconds는 ShotgunReloadInsertCycleSeconds 상수를 그대로
-    /// 옮겨 담은 것 — 사이클 수를 곱한 만큼만 재장전 시간에 더해진다.</summary>
-    private readonly double _shotgunReloadNonInsertSeconds;
-    private readonly double _shotgunReloadInsertCycleSeconds;
 
     /// <summary>산탄총 콤보 스킬 "지뢰탄"(shotgun_mine) — 발동해도 그 자리에서
     /// 뭔가 나가지 않는다. 대신 "다음 한 발"을 산탄 지뢰로 충전해두고(이 플래그),
@@ -175,19 +190,18 @@ public sealed class SkillCaster
         _shotgunMineScene = shotgunMineScene;
         _muzzlePoint = muzzlePoint;
 
-        (int shotgunMaxAmmo, double shotgunReloadSeconds) = _gameManager.TryGetWeapon("shotgun", out WeaponDefinition shotgunDef)
-            ? (shotgunDef.MaxAmmo, shotgunDef.ReloadSeconds)
-            : (10, 1.5); // 리소스 로드 실패 시 안전망 기본값.
+        int shotgunMaxAmmo = _gameManager.TryGetWeapon("shotgun", out WeaponDefinition shotgunDef)
+            ? shotgunDef.MaxAmmo
+            : 10; // 리소스 로드 실패 시 안전망 기본값.
 
         int shotgunMaxReloadCycles = CeilDiv(shotgunMaxAmmo, ShotgunPelletsPerReloadCycle);
-        _shotgunReloadNonInsertSeconds = shotgunReloadSeconds * ShotgunReloadNonInsertTimeShare;
-        _shotgunReloadInsertCycleSeconds = ShotgunReloadPerCycleSeconds;
 
         // AmmoMagazine 생성자의 기본 reloadSeconds는 "완전히 빈 탄창"(=최대 사이클 수)
         // 기준 총 재장전 시간이어야 한다 — 그래야 탄 소진 자동 트리거(TryConsume, 항상
         // 완전히 빈 상태에서 시작)가 RequestReload의 override 계산과 정확히 같은
         // 결과를 낸다(RequestReload 주석 참고).
-        double shotgunFullReloadSeconds = _shotgunReloadNonInsertSeconds + shotgunMaxReloadCycles * _shotgunReloadInsertCycleSeconds;
+        double shotgunFullReloadSeconds = ShotgunReloadOpenBaselineSeconds + ShotgunReloadCloseBaselineSeconds
+            + ShotgunReloadPumpBaselineTime + shotgunMaxReloadCycles * ShotgunReloadPerCycleSeconds;
         _shotgunAmmo = new AmmoMagazine(shotgunMaxAmmo, shotgunFullReloadSeconds);
     }
 
@@ -207,6 +221,14 @@ public sealed class SkillCaster
     public bool IsShotgunReloading => _shotgunAmmo.IsReloading(_conductor.SongPositionSeconds);
     public double ShotgunReloadRemainingRatio => _shotgunAmmo.ReloadRemainingRatio(_conductor.SongPositionSeconds);
 
+    /// <summary>이번 재장전이 실제로 걸리는 총 시간(초) — 과열이면 그만큼 늘어난
+    /// 최종값. ShotgunViewModel이 열기/삽탄/닫기 세 동작의 절대 시간(고정)을 이
+    /// 값에서 역산하고, 남는 시간을 전부 마지막 펌프 구간에 배분한다 — 펌프는
+    /// 반복 횟수(항상 1회) 대신 "재생 시간"이 늘어나 과열일수록 뻑뻑하게 천천히
+    /// 당겨지는 것처럼 보인다(사용자 요청 — 여러 번 반복하는 연출은 부자연스
+    /// 러웠음).</summary>
+    public double ShotgunReloadTotalSeconds => _shotgunAmmo.CurrentReloadDurationSeconds;
+
     /// <summary>이번 재장전에서 반복할 삽탄 사이클 수 — 재장전 시작 시점의 잔탄
     /// 부족분을 ShotgunPelletsPerReloadCycle로 올림 나눗셈한 값(홀수 부족분은
     /// 무시하고 사이클 하나를 더 채움). 재장전 중에는 Ammo가 완료 시점까지 그
@@ -214,13 +236,24 @@ public sealed class SkillCaster
     /// ShotgunViewModel이 삽탄 애니메이션 반복 횟수를 여기 맞춘다.</summary>
     public int ShotgunReloadCyclesTotal => System.Math.Max(1, CeilDiv(_shotgunAmmo.MaxAmmo - _shotgunAmmo.Ammo, ShotgunPelletsPerReloadCycle));
 
-    /// <summary>재장전 중 총열 열기/배출/닫기/펌프 네 동작이 합쳐서 차지하는
-    /// 고정 시간(초) — 삽탄 사이클 수와 무관하게 항상 이 값 그대로다.</summary>
-    public double ShotgunReloadNonInsertSeconds => _shotgunReloadNonInsertSeconds;
+    /// <summary>재장전 중 총열 열기/닫기 동작이 차지하는 고정 시간(초) — 삽탄
+    /// 사이클 수·과열 여부와 무관하게 항상 이 값 그대로다.</summary>
+    public double ShotgunReloadBreakOpenSeconds => ShotgunReloadOpenBaselineSeconds;
+    public double ShotgunReloadCloseSeconds => ShotgunReloadCloseBaselineSeconds;
+
+    /// <summary>펌프 액션이 평소(과열 아닐 때) 재생되는 데 걸리는 기준 시간(초) —
+    /// ShotgunViewModel이 이 값을 "실제로 당기고/미는 동작" 대 "다 당긴 채 멈춰
+    /// 있는 시간"의 기준 비율로 써서, 과열로 실제 펌프 재생 시간
+    /// (ShotgunReloadTotalSeconds에서 열기/삽탄/닫기를 뺀 나머지)이 이 값보다
+    /// 길어져도 늘어난 몫이 전부 "가만히 멈춰 있는 시간"으로만 가지 않고 당기고
+    /// 미는 동작 자체가 느려지게 한다(사용자 피드백 — 그냥 늘리면 "당기고 오래
+    /// 멈췄다가 미는" 것처럼 보여 부자연스러웠음).</summary>
+    public double ShotgunReloadPumpBaselineSeconds => ShotgunReloadPumpBaselineTime;
 
     /// <summary>삽탄 사이클 한 번이 차지하는 고정 시간(초) — 이번 재장전에 필요한
-    /// 사이클 수(ShotgunReloadCyclesTotal)를 곱한 만큼만 재장전 시간에 더해진다.</summary>
-    public double ShotgunReloadInsertCycleSeconds => _shotgunReloadInsertCycleSeconds;
+    /// 사이클 수(ShotgunReloadCyclesTotal)를 곱한 만큼만 재장전 시간에 더해진다.
+    /// 과열이어도 이 값 자체는 절대 늘어나지 않는다(사용자 요청).</summary>
+    public double ShotgunReloadInsertCycleSeconds => ShotgunReloadPerCycleSeconds;
 
     /// <summary>다음 한 발이 산탄 지뢰로 충전돼 있는지 — AmmoHud가 폴링해서 "다음
     /// 발사될" 탄약 아이콘을 빨간색으로 표시하는 데 쓴다.</summary>
@@ -268,10 +301,10 @@ public sealed class SkillCaster
     /// 탄창이 가득 찼으면 AmmoMagazine.StartReload가 알아서 아무 일도 안 한다.
     ///
     /// 재장전 시간은 잔탄 부족분(missing)에서 뽑은 삽탄 사이클 수만큼만 늘어난다
-    /// (NonInsertSeconds는 고정, 사이클당 InsertCycleSeconds만 추가) — 탄 소진을
-    /// 자동 트리거(TryConsume, 항상 완전히 빈 상태에서 시작)한 경우는 override 없이
-    /// AmmoMagazine 생성자의 기본 reloadSeconds(항상 최대 사이클 기준)가 그대로
-    /// 같은 계산 결과를 내므로 별도 처리가 필요 없다.</summary>
+    /// (열기/닫기/펌프 기준 시간은 고정, 사이클당 ShotgunReloadPerCycleSeconds만
+    /// 추가) — 탄 소진을 자동 트리거(TryConsume, 항상 완전히 빈 상태에서 시작)한
+    /// 경우는 override 없이 AmmoMagazine 생성자의 기본 reloadSeconds(항상 최대
+    /// 사이클 기준)가 그대로 같은 계산 결과를 내므로 별도 처리가 필요 없다.</summary>
     public void RequestReload(string weaponId)
     {
         if (!_gameManager.TryGetWeapon(weaponId, out WeaponDefinition weapon))
@@ -283,7 +316,8 @@ public sealed class SkillCaster
         if (missing <= 0)
             return;
         int cycles = CeilDiv(missing, ShotgunPelletsPerReloadCycle);
-        double reloadSeconds = _shotgunReloadNonInsertSeconds + cycles * _shotgunReloadInsertCycleSeconds;
+        double reloadSeconds = ShotgunReloadOpenBaselineSeconds + ShotgunReloadCloseBaselineSeconds
+            + ShotgunReloadPumpBaselineTime + cycles * ShotgunReloadPerCycleSeconds;
         _shotgunAmmo.StartReload(_conductor.SongPositionSeconds, reloadSecondsOverride: reloadSeconds);
     }
 
@@ -325,13 +359,17 @@ public sealed class SkillCaster
         {
             case WeaponKind.Shotgun:
                 double fullChargeSeconds = _conductor.SecondsPerBeat * ShotgunFullChargeBeats;
-                // 오래 누를수록 반동도 커지게 — 데미지 스케일과 같은 fullChargeSeconds
-                // 기준을 쓰되, 반동 배율은 최대 1+ChargeRecoilExtraMultiplier(2배)까지만.
-                float recoilStrength = 1f + (float)Mathf.Clamp(heldSeconds / fullChargeSeconds, 0.0, 1.0) * ChargeRecoilExtraMultiplier;
+                // 오래 누를수록 반동/총구 화염도 커지게 — 데미지 스케일과 같은
+                // fullChargeSeconds 기준의 chargeRatio(0~1)를 반동과 화염 배율에
+                // 각자 다른 상수로 곱해서 각각 독립적으로 조절할 수 있게 한다.
+                float chargeRatio = (float)Mathf.Clamp(heldSeconds / fullChargeSeconds, 0.0, 1.0);
+                float recoilStrength = 1f + chargeRatio * ChargeRecoilExtraMultiplier;
+                float muzzleFlashScale = 1f + chargeRatio * ChargeMuzzleFlashExtraMultiplier;
                 FireShotgun(weapon,
                     DamageCalculator.WeaponChargePelletDamage(weapon, grade, heldSeconds, fullChargeSeconds),
                     DamageCalculator.WeaponChargePelletCount(weapon),
-                    recoilStrength);
+                    recoilStrength,
+                    muzzleFlashScale);
                 break;
             default:
                 GD.Print($"[SkillCaster] {weapon.DisplayName} 차지 공격 — 아직 구현되지 않음(TODO)");
@@ -348,7 +386,7 @@ public sealed class SkillCaster
     /// 산탄 강화 배율은 반드시 이 메서드 한 곳에서만 곱한다 — 모든 발사 경로가
     /// 반드시 FireShotgun을 거치게 해서 새 발사 경로가 추가돼도 배율 적용을
     /// 빠뜨릴 수 없게 한다.</summary>
-    private void FireShotgun(WeaponDefinition weapon, double damagePerPellet, int pelletCount, float recoilStrength = 1f)
+    private void FireShotgun(WeaponDefinition weapon, double damagePerPellet, int pelletCount, float recoilStrength = 1f, float muzzleFlashScale = 1f)
     {
         if (!_shotgunAmmo.TryConsume(_conductor.SongPositionSeconds))
             return;
@@ -361,11 +399,11 @@ public sealed class SkillCaster
             // pelletCount를 그대로 넘겨서(기본 공격이면 weapon.PelletCount, 차지
             // 공격이면 ChargePelletCountMultiplier가 이미 곱해진 값) 지뢰탄이 차지
             // 보너스 위에 자기 배율을 곱하게 한다.
-            FireShotgunMines(weapon, boosted, pelletCount, recoilStrength);
+            FireShotgunMines(weapon, boosted, pelletCount, recoilStrength, muzzleFlashScale);
             return;
         }
 
-        FireShotgunPellets(weapon, boosted, pelletCount, recoilStrength: recoilStrength);
+        FireShotgunPellets(weapon, boosted, pelletCount, recoilStrength: recoilStrength, muzzleFlashScale: muzzleFlashScale);
     }
 
     /// <summary>산탄총 발사 — 카메라 정면 기준 SpreadDegrees 원뿔 안에 무작위 방향으로
@@ -373,11 +411,11 @@ public sealed class SkillCaster
     /// (Projectile)를 그대로 재사용(이동/충돌/데미지 로직 변경 없음) — Configure의
     /// elementId 자리에 무기 ID를 그대로 태워서 색 표시(ElementColor.For)와
     /// IDamageable.TakeDamage에 동일하게 흘려보낸다.</summary>
-    private void FireShotgunPellets(WeaponDefinition weapon, double damagePerPellet, int pelletCount, bool burning = false, float recoilStrength = 1f)
+    private void FireShotgunPellets(WeaponDefinition weapon, double damagePerPellet, int pelletCount, bool burning = false, float recoilStrength = 1f, float muzzleFlashScale = 1f)
     {
         Vector3 spawnPosition = _muzzlePoint.GlobalPosition;
         Vector3 aimDirection = ComputeAimDirection(spawnPosition);
-        TriggerFireEffects(recoilStrength);
+        TriggerFireEffects(recoilStrength, muzzleFlashScale);
 
         for (int i = 0; i < pelletCount; i++)
         {
@@ -403,11 +441,11 @@ public sealed class SkillCaster
     /// 적을 직접 맞히면 즉시 터지고, 빗나가면 그 자리에 착지해 잠깐 뒤 무장되는
     /// 근접신관 지뢰가 된다. 스프레드는 조준 각도(바닥/정면 등)와 무관하게 항상
     /// 같다.</summary>
-    private void FireShotgunMines(WeaponDefinition weapon, double damagePerPellet, int basePelletCount, float recoilStrength = 1f)
+    private void FireShotgunMines(WeaponDefinition weapon, double damagePerPellet, int basePelletCount, float recoilStrength = 1f, float muzzleFlashScale = 1f)
     {
         Vector3 spawnPosition = _muzzlePoint.GlobalPosition;
         Vector3 aimDirection = ComputeAimDirection(spawnPosition);
-        TriggerFireEffects(recoilStrength);
+        TriggerFireEffects(recoilStrength, muzzleFlashScale);
 
         int pelletCount = Mathf.Max(1, Mathf.RoundToInt(basePelletCount * ShotgunMinePelletCountMultiplier));
         double spreadDegrees = weapon.SpreadDegrees * ShotgunMineSpreadMultiplier;
@@ -426,15 +464,16 @@ public sealed class SkillCaster
         GD.Print($"[SkillCaster] 산탄 지뢰 발사! (지뢰 {pelletCount}개, 개당 {mineDamage:0.#})");
     }
 
-    /// <summary>발사 한 번의 공통 부수 효과 — 화면 흔들림/반동 킥, 총구 화염, 빈
-    /// 탄피 배출(총열 오른쪽으로 튕겨나가 자연스럽게 사라짐 — 사용자 요청으로
-    /// 재장전 애니메이션에서 발사 시점으로 옮겨왔다). 탄피는 카메라 자식이
-    /// 아니라 씬 루트에 스폰되므로(ShellCasingEjectEffectSpawner) 발사 후 카메라가
-    /// 돌아도 이미 날아간 탄피는 월드 공간에 그대로 남는다.</summary>
-    private void TriggerFireEffects(float recoilStrength)
+    /// <summary>발사 한 번의 공통 부수 효과 — 화면 흔들림/반동 킥, 총구 화염
+    /// (muzzleFlashScale로 크기 조절 — 차지/난사는 더 크게), 빈 탄피 배출(총열
+    /// 오른쪽으로 튕겨나가 자연스럽게 사라짐 — 사용자 요청으로 재장전 애니메이션
+    /// 에서 발사 시점으로 옮겨왔다). 탄피는 카메라 자식이 아니라 씬 루트에
+    /// 스폰되므로(ShellCasingEjectEffectSpawner) 발사 후 카메라가 돌아도 이미
+    /// 날아간 탄피는 월드 공간에 그대로 남는다.</summary>
+    private void TriggerFireEffects(float recoilStrength, float muzzleFlashScale = 1f)
     {
         _controller.Shake(ShotgunFireShakeTrauma, recoilStrength);
-        MuzzleFlashEffectSpawner.Spawn(_muzzlePoint);
+        MuzzleFlashEffectSpawner.Spawn(_muzzlePoint, muzzleFlashScale);
         ShellCasingEjectEffectSpawner.Spawn(_controller, _muzzlePoint.GlobalPosition, _controller.Camera.GlobalTransform.Basis);
     }
 
@@ -537,7 +576,7 @@ public sealed class SkillCaster
 
         double boosted = DamageCalculator.WeaponPelletDamage(weapon, InputGrade.Perfect)
             * DamageCalculator.ShotgunBoostMultiplier(ShotgunBoostTier);
-        FireShotgunPellets(weapon, boosted, weapon.PelletCount, burning: true);
+        FireShotgunPellets(weapon, boosted, weapon.PelletCount, burning: true, muzzleFlashScale: ShotgunSprayMuzzleFlashScale);
     }
 
     /// <summary>산탄총 콤보 스킬 "충격탄" — 바라보는 방향으로 일반탄 한 발을 쏘고

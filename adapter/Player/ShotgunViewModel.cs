@@ -75,25 +75,35 @@ public partial class ShotgunViewModel : Node3D
 	[Export] public float BobSmoothingPerSecond = 8f;
 
 	/// <summary>재장전 모션 — 브레이크액션(총열 꺾기)으로 새 셸을 삽탄한 뒤 펌프
-	/// 액션까지 이어지는 4단계(빈 탄피 배출은 재장전이 아니라 발사 순간
-	/// ShellCasingEjectEffect가 담당 — SkillCaster.TriggerFireEffects 참고). 진행률
-	/// (progress, PlayerCombat.ShotgunReloadRemainingRatio 기반 — 과열로 늘어난
-	/// 재장전도 자동으로 맞춰짐)을 넷으로 나누되, 경계 지점 자체가 매 프레임
-	/// 동적으로 계산된다(아래 BreakOpenShare 등 참고):
+	/// 액션까지 이어지는 4단계 + 과열일 때만 나타나는 톡톡 두드리는 단계(빈 탄피
+	/// 배출은 재장전이 아니라 발사 순간 ShellCasingEjectEffect가 담당 —
+	/// SkillCaster.TriggerFireEffects 참고). 진행률(progress,
+	/// PlayerCombat.ShotgunReloadRemainingRatio 기반 — 과열로 늘어난 재장전도
+	/// 자동으로 맞춰짐)의 경계 지점은 매 프레임 동적으로 계산된다(아래
+	/// PumpRiseShare 등 참고):
 	/// 1) [0, breakOpenEnd] 총열이 꺾여 열림.
 	/// 2) [breakOpenEnd, insertEnd] 오른손이 약실로 뻗어 셸 두 발(더블배럴이라 한
 	///    번에 2개)씩 밀어넣는다 — 이번에 채워야 할 사이클 수
 	///    (PlayerCombat.ShotgunReloadCyclesTotal, 잔탄 부족분을 2로 올림 나눈
 	///    값이라 홀수 잔탄은 무시하고 사이클 하나를 더 채움)만큼 반복한다.
 	/// 3) [insertEnd, closeEnd] 총열이 닫힘.
-	/// 4) [closeEnd, 1] 펌프를 당겨 마무리하는 액션 — 평소엔 한 번, 과열이면
-	///    여러 번(OverheatPumpRackCycles) 반복해서 과열 쪽이 더 버벅이는 것처럼
-	///    보이게 한다.
+	/// 4) [closeEnd, tapEnd] 과열일 때만 존재하는 구간(UpdateOverheatTap) — 총열은
+	///    안 건드리고(구부러지지 않음) 오른손만 총 위쪽을 톡톡 두드린다. 과열로
+	///    늘어난 시간의 절반을 이 구간이 반복 횟수로 흡수한다.
+	/// 5) [tapEnd, 1] 펌프를 당겨 마무리하는 액션 — 항상 PumpRackCycles(1회)만
+	///    반복하지만, 과열로 늘어난 시간의 나머지 절반만큼 이 구간의 "재생
+	///    시간"이 늘어난다 — 다만 그 늘어난 시간이 전부 "다 당긴 채 멈춰있는"
+	///    구간으로 가면 "당기고 오래 기다렸다 미는" 것처럼 보이므로(사용자
+	///    피드백), UpdatePumpRack 호출 전에 멈춰있는 시간은 거의 고정해두고
+	///    당기고/미는 동작 자체의 재생 시간만 늘려서 "뻑뻑해서 천천히 당겨지는"
+	///    느낌을 낸다.
 	///
-	/// 1)·3)·4)는 삽탄 사이클 수와 무관하게 항상 고정된 절대 시간
-	/// (PlayerCombat.ShotgunReloadNonInsertSeconds를 BreakOpenShare/CloseShare로
-	/// 나눈 몫, 나머지는 4)의 몫)을 차지하므로 재생 속도가 절대 바뀌지 않는다 —
-	/// 잔탄이 많이 부족해도 늘어나는 건 2)의 반복 "횟수"뿐이다. 전체 틸트(숙임)/
+	/// 1)·2)·3)은 삽탄 사이클 수·과열 여부와 무관하게 항상 고정된 절대 시간을
+	/// 차지한다 — 1)·3)은 PlayerCombat.ShotgunReloadBreakOpenSeconds/
+	/// ShotgunReloadCloseSeconds, 2)는 사이클 수 ×
+	/// PlayerCombat.ShotgunReloadInsertCycleSeconds. 과열로 늘어난 재장전 시간은
+	/// 4)·5)로만 흡수되므로, 잔탄이 부족하거나 과열이어도 열기/삽탄/닫기 각
+	/// 동작 자체의 재생 속도는 절대 바뀌지 않는다(사용자 요청). 전체 틸트(숙임)/
 	/// 롤(총을 옆으로 눕혀 약실을 보여주는 각도, 총열이 열린 정도에 비례)도
 	/// 과열 쪽이 더 크고, 좌우 흔들림도 추가된다.</summary>
 	[Export] public float NormalReloadTiltDegrees = 10f;
@@ -114,13 +124,6 @@ public partial class ShotgunViewModel : Node3D
 	/// 로컬 좌표계에서 -X 회전이 총구 방향을 아래로 꺾기 때문(총열이 아래로
 	/// 처지며 열림).</summary>
 	[Export] public float BreakOpenAngleDegrees = 38f;
-	/// <summary>PlayerCombat.ShotgunReloadNonInsertSeconds(열기·닫기·펌프 세 동작이
-	/// 합쳐서 차지하는 고정 시간) 중 열기/닫기 각각의 몫 — 둘을 합쳐 1을 넘지
-	/// 않아야 하며, 남는 몫은 전부 펌프 구간이 가져간다. 이 둘은 삽탄 사이클
-	/// 수와 무관하게 항상 고정된 절대 시간을 차지하므로, 잔탄이 부족해 사이클이
-	/// 늘어나도 이 동작들의 재생 속도는 절대 변하지 않는다.</summary>
-	[Export] public float BreakOpenShare = 0.35f;
-	[Export] public float CloseShare = 0.3f;
 	/// <summary>약실 목표 지점 — BarrelHinge 원점(피벗) 기준 로컬 Z 오프셋. 총열
 	/// 메시(BarrelLeft/Right)는 힌지 기준 z=[-0.545, 0.005] 범위를 차지하므로,
 	/// 이 값은 총열 뒤쪽 끝(z≈0)보다 살짝 더 리시버 쪽(양수)이어야 손/셸이
@@ -129,10 +132,35 @@ public partial class ShotgunViewModel : Node3D
 	/// 얼마나 눕든, 이건 Model 전체가 같이 돌아서 자동으로 맞음) 손이 항상
 	/// 실제 약실 위치를 향해 뻗는다.</summary>
 	[Export] public float BreechReachOffsetZ = 0.03f;
-	/// <summary>펌프 액션 한 번의 슬라이드 거리 — 평소 1회, 과열이면 여러 번 반복.</summary>
+	/// <summary>펌프 액션의 슬라이드 거리 — 평소/과열 모두 PumpRackCycles(1회)만
+	/// 반복한다. 과열로 늘어난 시간의 절반은 아래 톡톡 두드리기 구간이, 나머지
+	/// 절반은 이 펌프 구간의 "재생 시간"이 늘어나는 형태로 흡수한다(반복 횟수가
+	/// 아니라 재생 시간 — 사용자 피드백: 여러 번 반복하는 연출은 부자연스러웠음).
+	/// 다만 그 늘어난 시간을 그대로 "다 당긴 채 멈춰있는 시간"에 더하면 "당기고
+	/// 오래 기다렸다 미는" 것처럼 보이므로(추가 피드백), UpdateReload가 멈춰있는
+	/// 시간(PumpHoldBaselineFraction 기준)은 거의 고정해두고 당기고/미는 동작
+	/// 자체의 재생 시간만 늘려서 넘긴다.</summary>
 	[Export] public float PumpRackSlideDistance = 0.09f;
-	[Export] public int NormalPumpRackCycles = 1;
-	[Export] public int OverheatPumpRackCycles = 3;
+	[Export] public int PumpRackCycles = 1;
+	/// <summary>펌프 한 사이클 안에서 뒤로 당기는 동작의 몫(0~1) — 나머지
+	/// (1-이 값-PumpFallShare)는 "다 당긴 채 멈춰있는" 홀드 구간이다. 평소엔
+	/// 이 비율 그대로 재생되지만, 과열로 펌프 구간 전체 시간이 늘어나면
+	/// UpdateReload가 홀드의 절대 시간은 거의 고정해두고 당기기/밀기 몫만 키워서
+	/// 다시 리스케일한 뒤 넘기므로, 과열이어도 "멈춰있는 시간"만 크게 늘지
+	/// 않는다.</summary>
+	[Export] public float PumpRiseShare = 0.28f;
+	[Export] public float PumpFallShare = 0.08f;
+
+	/// <summary>과열 재장전에서 늘어난 시간의 절반을 흡수하는 "톡톡 두드리기"
+	/// 구간(UpdateOverheatTap) — 총이 약간 고장 나 있다가 스스로 회복하려는
+	/// 것처럼, 오른손이 총 위쪽을 두드리는 동작을 닫기가 끝난 뒤 반복한다(펌프
+	/// 액션 전). 총열은 전혀 건드리지 않는다 — 이전엔 힌지를 살짝 들썩이게
+	/// 했는데 "총이 구부러지는 것처럼 보여 부자연스럽다"는 피드백으로 뺐다.
+	/// 한 사이클당 걸리는 절대 시간(OverheatTapCycleSeconds)은 고정이고, 늘어난
+	/// 시간만큼 반복 "횟수"만 늘어난다. 과열이 아니면 이 구간의 폭은 0이라
+	/// 전혀 보이지 않는다.</summary>
+	[Export] public float OverheatTapCycleSeconds = 0.35f;
+	[Export] public float OverheatTapUpDistance = 0.05f;
 
 	/// <summary>우클릭 차지 시간에 비례해 총열이 벌겋게 달아오르는 이펙트(0=평소
 	/// 검은 총열~1=최대로 달아오름) — 산탄 난사 스킬이 활성 상태인 동안도 항상
@@ -368,19 +396,34 @@ public partial class ShotgunViewModel : Node3D
 		float envelope = SnapEnvelope01(progress, 0.07f, 0.07f);
 		bool overheated = _combat.IsShotgunOverheated;
 
-		// 삽탄 사이클 수만큼 2)(삽탄) 구간만 길어지고, 나머지 세 동작은 항상 같은
-		// 고정 몫(nonInsertSeconds)을 차지한다 — canonicalTotal은 과열 배율이 빠진
-		// "기준" 총합이지만, 아래 경계는 전부 이 기준 대비 비율(진행률의 threshold)
-		// 이라 과열로 progress의 실제 시간 축이 통째로 늘어나도 그 비율은 그대로
-		// 적용된다(배율이 분자/분모에서 상쇄됨).
+		// 열기/삽탄/닫기는 항상 절대 시간(초) 그대로 고정 — 과열로 늘어난 시간은
+		// 절반씩 톡톡 두드리기 구간(반복 횟수↑)과 펌프 구간(재생 시간↑)이
+		// 나눠 흡수한다(사용자 피드백: 펌프만 반복하거나 총열을 구부리는 연출은
+		// 부자연스러웠음). actualTotalSeconds는 이번 재장전이 실제로 걸리는 총
+		// 시간(과열이면 이미 배율이 반영된 값)이라, 이 값을 progress(0~1)의
+		// 실제 시간 축으로 삼는다.
 		int cyclesTotal = _combat.ShotgunReloadCyclesTotal;
-		double nonInsertSeconds = _combat.ShotgunReloadNonInsertSeconds;
 		double insertSeconds = cyclesTotal * _combat.ShotgunReloadInsertCycleSeconds;
-		double canonicalTotal = System.Math.Max(0.0001, nonInsertSeconds + insertSeconds);
+		double actualTotalSeconds = System.Math.Max(0.0001, _combat.ShotgunReloadTotalSeconds);
 
-		float breakOpenEnd = (float)(nonInsertSeconds * BreakOpenShare / canonicalTotal);
-		float insertEnd = breakOpenEnd + (float)(insertSeconds / canonicalTotal);
-		float closeEnd = insertEnd + (float)(nonInsertSeconds * CloseShare / canonicalTotal);
+		double openSeconds = _combat.ShotgunReloadBreakOpenSeconds;
+		double closeSeconds = _combat.ShotgunReloadCloseSeconds;
+		double pumpBaselineSeconds = _combat.ShotgunReloadPumpBaselineSeconds;
+
+		// 과열이 아니면 0에 가까워 tapEnd==closeEnd가 되어 5)의 폭이 그대로 0.
+		double extraSeconds = System.Math.Max(0.0,
+			actualTotalSeconds - openSeconds - insertSeconds - closeSeconds - pumpBaselineSeconds);
+		double tapSeconds = extraSeconds * 0.5;
+		int tapCycles = tapSeconds > OverheatTapCycleSeconds * 0.5
+			? System.Math.Max(1, (int)System.Math.Round(tapSeconds / OverheatTapCycleSeconds))
+			: 0;
+		if (tapCycles == 0)
+			tapSeconds = 0.0;
+
+		float breakOpenEnd = (float)(openSeconds / actualTotalSeconds);
+		float insertEnd = breakOpenEnd + (float)(insertSeconds / actualTotalSeconds);
+		float closeEnd = insertEnd + (float)(closeSeconds / actualTotalSeconds);
+		float tapEnd = closeEnd + (float)(tapSeconds / actualTotalSeconds);
 
 		hingeAngleDegrees = ComputeHingeAngleDegrees(progress, breakOpenEnd, insertEnd, closeEnd);
 		float openFraction = -hingeAngleDegrees / BreakOpenAngleDegrees;
@@ -389,9 +432,27 @@ public partial class ShotgunViewModel : Node3D
 			Mathf.InverseLerp(breakOpenEnd, insertEnd, progress), 0f, 0.999f);
 		UpdateShellInsert(loadProgress, cyclesTotal, hingeAngleDegrees);
 
-		int pumpCycles = overheated ? OverheatPumpRackCycles : NormalPumpRackCycles;
-		float pumpProgress = Mathf.Clamp(Mathf.InverseLerp(closeEnd, 1f, progress), 0f, 0.999f);
-		UpdatePumpRack(pumpProgress, pumpCycles);
+		if (tapCycles > 0 && progress >= closeEnd && progress < tapEnd)
+		{
+			float tapPhaseProgress = Mathf.Clamp(
+				Mathf.InverseLerp(closeEnd, tapEnd, progress), 0f, 0.999f);
+			UpdateOverheatTap(tapPhaseProgress, tapCycles);
+		}
+
+		// [tapEnd, 1] 구간 전체가 펌프 몫 — 실제 걸리는 시간은
+		// actualTotalSeconds*(1-tapEnd) = pumpBaselineSeconds + (extraSeconds-tapSeconds)
+		// 이라 과열이면 baseline보다 길어진다. 그 늘어난 만큼을 그대로 "멈춰있는
+		// 시간"에 더하면 어색하므로, 멈춰있는 시간(홀드)의 절대 길이는 baseline
+		// 기준으로 거의 고정해두고 당기기/밀기 몫만 재분배해서 넘긴다.
+		double pumpSeconds = System.Math.Max(0.01, actualTotalSeconds * (1.0 - tapEnd));
+		double pumpHoldSeconds = pumpBaselineSeconds * (1.0 - PumpRiseShare - PumpFallShare);
+		double pumpMotionSeconds = System.Math.Max(0.02, pumpSeconds - pumpHoldSeconds);
+		double pumpRiseSeconds = pumpMotionSeconds * (PumpRiseShare / (PumpRiseShare + PumpFallShare));
+		float pumpRiseFraction = (float)(pumpRiseSeconds / pumpSeconds);
+		float pumpFallFraction = (float)((pumpMotionSeconds - pumpRiseSeconds) / pumpSeconds);
+
+		float pumpProgress = Mathf.Clamp(Mathf.InverseLerp(tapEnd, 1f, progress), 0f, 0.999f);
+		UpdatePumpRack(pumpProgress, PumpRackCycles, pumpRiseFraction, pumpFallFraction);
 
 		if (overheated)
 		{
@@ -440,6 +501,19 @@ public partial class ShotgunViewModel : Node3D
 		ApplyReloadShellTilt(hingeAngleDegrees);
 	}
 
+	/// <summary>과열 재장전에서 늘어난 시간의 절반을 흡수하는 "톡톡 두드리기"
+	/// 동작 — 오른손이 총 위쪽으로 짧게 튀어올랐다 내려오는 것을 cycles번 반복
+	/// (UpdatePumpRack/UpdateShellInsert와 같은 사이클 나누기 패턴). 총열
+	/// 힌지는 전혀 건드리지 않는다 — "구부러져 보인다"는 피드백으로 이전의
+	/// 지터는 제거했다.</summary>
+	private void UpdateOverheatTap(float tapPhaseProgress, int cycles)
+	{
+		float cycleProgress = tapPhaseProgress * cycles;
+		float cyclePhase = cycleProgress - Mathf.Floor(cycleProgress);
+		float tap = SnapEnvelope01(cyclePhase, 0.3f, 0.3f);
+		_rightHand.Position = _rightHandRestPosition + new Vector3(0f, OverheatTapUpDistance * tap, 0f);
+	}
+
 	/// <summary>ReloadShellPair(들려있는 셸)를 총열이 꺾인 각도만큼 같이 기울인다 —
 	/// RightHand가 고정된 90도 회전을 갖고 있어서 힌지 회전을 그대로 셸에 옮기면
 	/// 축이 안 맞으므로, RightHand 기준(로컬)으로 변환한 회전을 얹는다:
@@ -467,16 +541,20 @@ public partial class ShotgunViewModel : Node3D
 		return _barrelHinge.Position + new Vector3(0f, y, z);
 	}
 
-	/// <summary>펌프(및 그걸 쥔 왼손)를 cycles번 앞뒤로 슬라이드 — 평소 1번(가볍게
-	/// 마무리), 과열이면 여러 번(버벅이며 다시 당기는 느낌)이라 삽탄 개수는
-	/// 똑같아도 과열 쪽이 시각적으로 확실히 더 분주해 보인다.</summary>
-	private void UpdatePumpRack(float pumpProgress, int cycles)
+	/// <summary>펌프(및 그걸 쥔 왼손)를 cycles번(항상 PumpRackCycles=1) 앞뒤로
+	/// 슬라이드 — riseFraction/fallFraction은 UpdateReload가 매 프레임 다시
+	/// 계산해서 넘겨준다: 평소엔 PumpRiseShare/PumpFallShare 그대로지만, 과열로
+	/// 이 구간 전체 재생 시간이 늘어나면 "다 당긴 채 멈춰있는" 홀드 시간은 거의
+	/// 고정한 채 당기기/밀기 몫만 커지도록 재분배된 값이 들어온다 — 그래야
+	/// 과열이어도 "당기고 오래 멈췄다 미는" 게 아니라 "당기고 미는 동작 자체가
+	/// 느려지는" 것처럼 보인다(사용자 피드백).</summary>
+	private void UpdatePumpRack(float pumpProgress, int cycles, float riseFraction, float fallFraction)
 	{
 		float cycleProgress = pumpProgress * cycles;
 		float cyclePhase = cycleProgress - Mathf.Floor(cycleProgress);
 		// 뒤로 당길 땐 힘주는 느낌으로 좀 더 걸리고, 앞으로 놓을 땐 탁 튕기듯
 		// 아주 빠르게 — 실제 펌프 액션의 "철컥" 느낌에 가깝다.
-		float slide = SnapEnvelope01(cyclePhase, 0.28f, 0.08f);
+		float slide = SnapEnvelope01(cyclePhase, riseFraction, fallFraction);
 		Vector3 offset = new(0f, 0f, slide * PumpRackSlideDistance);
 		_pump.Position = _pumpRestPosition + offset;
 		_leftHand.Position = _leftHandRestPosition + offset;

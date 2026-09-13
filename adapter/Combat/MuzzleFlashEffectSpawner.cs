@@ -15,10 +15,14 @@ public static class MuzzleFlashEffectSpawner
     /// 총열 메쉬와 겹쳐 보이지 않게 한다.</summary>
     private const float ForwardOffset = 0.14f;
 
-    public static void Spawn(Node3D muzzlePoint)
+    /// <summary>scale(기본 1)을 1보다 크게 주면 더 크고 오래 남는 화염을 낸다 —
+    /// 차지 공격/산탄 난사처럼 발사가 "더 돋보여야" 하는 경우에 쓴다
+    /// (SkillCaster.TriggerFireEffects 참고).</summary>
+    public static void Spawn(Node3D muzzlePoint, float scale = 1f)
     {
         _scene ??= GD.Load<PackedScene>("res://scenes/muzzle_flash_effect.tscn");
-        var instance = _scene.Instantiate<Node3D>();
+        var instance = _scene.Instantiate<MuzzleFlashEffect>();
+        instance.SetScale(scale);
         instance.Position = new Vector3(0f, 0f, -ForwardOffset);
         muzzlePoint.AddChild(instance);
     }
