@@ -65,12 +65,9 @@ public partial class SkillGuideHud : Control
         DrawGuideText();
     }
 
-    /// <summary>2026-08-18 사용자 요청: "전탄 보유 중으로부터, 모든 탄 4초 안에
-    /// 사용시, 난사처럼 과열 걸려서 재장전 시간 2배 걸리게 해줘. 스킬 가이드에
-    /// 추가해주고." → 재수정: "과열 시간 3초로 줄여" — 콤보 악보처럼 등록된 스킬은
-    /// 아니지만, 탄약 시스템이 있는 무기(MaxAmmo > 0, 지금은 산탄총뿐)라면 항상
-    /// 적용되는 무기 특성이라 콤보 목록 맨 아래에 한 줄 더 붙인다
-    /// (AmmoMagazine.TryConsume 참고 — 실제 3초/2배 수치도 여기서 그대로 가져옴).</summary>
+    /// <summary>콤보 악보로 등록된 스킬은 아니지만, 탄약 시스템이 있는 무기(MaxAmmo
+    /// > 0, 지금은 산탄총뿐)라면 항상 적용되는 무기 특성이라 콤보 목록 맨 아래에
+    /// 한 줄 더 붙인다(수치는 AmmoMagazine.TryConsume과 맞출 것).</summary>
     private const string OverheatGuideLine = "전탄 상태에서 3초 안에 모두 쏘면 총이 과열돼 재장전 시간이 2배가 돼.";
 
     private void DrawGuideText()

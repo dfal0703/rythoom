@@ -97,48 +97,33 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	/// 지점을 못 맞혀서 제자리에서 미세하게 떨림이 생길 수 있어 어느 정도 여유를 둔다.</summary>
 	[Export] public float StopDistance = 0.6f;
 
-	/// <summary>"충격탄" 충격파에 끌려올 때(Pull) 목표(충격파 중심 — 보통 플레이어
-	/// 위치)와 이 거리보다 가까워지면 멈춘다 — StopDistance(0.6)를 그대로 쓰면
-	/// 플레이어 콜리전 반폭(0.4) + 몬스터 콜리전 반폭(0.4) = 0.8보다 작아서 몬스터가
-	/// 플레이어 몸통 안으로 파고들었고, 그러면서 물리 겹침을 풀려는 Jolt가 몬스터를
-	/// 위로(플레이어 머리 위로) 밀어내는 원인 중 하나였다(2026-08-14 사용자 요청:
-	/// "플레이어 머리 위에 올라오면 안됨"). 둘의 콜리전 반폭 합보다 넉넉하게 잡는다.</summary>
+	/// <summary>"충격탄" 충격파에 끌려올 때(Pull) 목표(충격파 중심, 보통 플레이어
+	/// 위치)와 이 거리보다 가까워지면 멈춘다 — 플레이어+몬스터 콜리전 반폭 합
+	/// (0.4+0.4=0.8)보다 짧으면 몸통끼리 파고들어 Jolt가 겹침을 풀려고 몬스터를
+	/// 플레이어 머리 위로 밀어낸다. 그 합보다 넉넉하게 잡는다.</summary>
 	[Export] public float PullStopDistance = 0.9f;
 
 	[Export] public float Gravity = 20f;
 
-	/// <summary>몬스터가 물리적으로 "바닥"(오를 수 있음)으로 취급하는 최대 경사(도).
-	/// 플레이어(FpsController.FloorMaxAngleDegrees ≈ 36.87도)보다 훨씬 관대하게 잡아서
-	/// 이 게임의 절벽 대부분을 걷어 올린다. 격리된 콘솔 프로젝트로 실측한 결과(2026-08-13,
-	/// TerrainHeightField.QuadTriangleSlopes 기준 실제 삼각형 경사, 15개 시드) 기본 설정
-	/// (HeightStep=3)에서 최악의 경우 약 69.9도까지 나왔다 — 단순히 "청크 경계 하나당
-	/// 높이차/TerrainStep"으로 추정하면 약 56도지만, 지형 메쉬가 항상 대각선(p00-p11)
-	/// 으로 갈라지는 체커보드 패턴 때문에 실제로는 그보다 훨씬 가팔라질 수 있다는 게
-	/// 이미 문서화된 교훈이라(TerrainHeightField 클래스 주석), 여유를 넉넉히 둬야 한다.
-	/// HeightStep=4에서 75.0도, 5에서 78.2도까지 올라갔으므로, HeightStep이나
-	/// MaxAdjacentTierJump를 키우면 이 값도 같이 올릴 것 — 안 그러면 몬스터가 절벽
-	/// 아래에서 못 올라오고 막힌다.</summary>
+	/// <summary>몬스터가 물리적으로 "바닥"(오를 수 있음)으로 취급하는 최대 경사(도) —
+	/// 플레이어(≈36.87도)보다 훨씬 관대해야 절벽 대부분을 오를 수 있다. 지형 메쉬가
+	/// 대각선(TerrainHeightField.QuadTriangleSlopes)으로 갈라지는 체커보드 패턴이라
+	/// 실제 최대 경사는 단순 추정(높이차/TerrainStep)보다 훨씬 가파르다(HeightStep=3
+	/// 기준 실측 최악 ~69.9도, 4→75.0도, 5→78.2도) — HeightStep/MaxAdjacentTierJump를
+	/// 올리면 이 값도 같이 올릴 것, 안 그러면 몬스터가 절벽에서 못 올라온다.</summary>
 	[Export] public float FloorMaxAngleDegrees = 85f;
 
-	/// <summary>지면 위로 띄우는 높이 — 콜리전 셰이프 절반 높이와 맞춰서 바닥이
-	/// 지면에 닿게 한다(2026-08-14 재수정: 캡슐 콜라이더 → 박스 콜라이더로 교체하며
-	/// 0.9 → 0.5로 조정, enemy.tscn의 BoxShape3D size.y=1.0의 절반 — 캡슐은 몹끼리
-	/// 타고 오를 때 둥근 곡면 때문에 매 프레임 레이캐스트가 잡는 표면 높이가 미세하게
-	/// 흔들려서 "통통 튀며 올라감" 문제가 있었고, 콜리전 자체도 goblin_sprite.png
-	/// 실제 렌더 크기(26px×0.04=1.04m)보다 훨씬 컸다(기존 캡슐 height=1.8) — 사용자
-	/// 요청: "사각형 큐브 콜라이더로 바꾸고... 스프라이트 크기랑 콜리전 크기랑
-	/// 안맞는거 같아(콜리전이 더 큼) 조절해줘"). EnemySpawner.SpawnGroundOffset과
-	/// 같은 값으로 유지할 것. 낙하 안전망(FallRecoveryThreshold)이 복구할 때 이
+	/// <summary>지면 위로 띄우는 높이 — enemy.tscn의 BoxShape3D size.y=1.0의 절반과
+	/// 맞춰야 콜리전 바닥이 지면에 정확히 닿는다. EnemySpawner.SpawnGroundOffset과
+	/// 같은 값으로 유지할 것. 낙하 안전망(FallRecoveryThreshold)이 복구할 때도 이
 	/// 오프셋만큼 지면 위로 되돌린다.</summary>
 	[Export] public float GroundOffset = 0.5f;
 
-	/// <summary>Velocity.Y가 이보다 더 떨어지지 않게 매 프레임 잘라낸다 — 헤드리스
-	/// 실측(2026-08-13)으로 발견한 부작용 방지용: is_on_floor()가 false로 잘못 보고되는
-	/// 동안에도(실제로는 위치가 지면에 붙들려 있는데) 매 프레임 중력이 계속 누적되는
-	/// 경우가 있어서, 아무 상한 없이 두면 오래 방치된 몬스터의 속도가 수백~수천 m/s까지
-	/// 무한정 커질 수 있다 — 위치 자체는 FallRecoveryThreshold가 매 프레임 계속
-	/// 바로잡아 안 보이지만, 그 속도가 언젠가 한 프레임 만에 지형을 스치듯 뚫고 지나갈
-	/// 만큼(거리 = 속도 × delta) 커지는 걸 막기 위한 이중 안전장치.</summary>
+	/// <summary>Velocity.Y가 이보다 더 떨어지지 않게 매 프레임 잘라낸다 — is_on_floor()가
+	/// false로 잘못 보고되는 동안(위치는 실제로 지면에 붙들려 있는데) 중력이 계속
+	/// 누적돼 방치된 몬스터의 속도가 무한정 커질 수 있다. FallRecoveryThreshold가
+	/// 위치는 매 프레임 바로잡아도, 속도 자체가 한 프레임 만에 지형을 뚫고 지나갈
+	/// 만큼(거리=속도×delta) 커지는 건 이 상한이 따로 막는다.</summary>
 	[Export] public float TerminalFallSpeed = 40f;
 
 	/// <summary>실제 위치가 그 지점의 진짜 지면 높이보다 이만큼(m) 아래로 벌어지면 물리가
@@ -147,47 +132,30 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	/// Jolt가 바닥 접촉을 완전히 잃고 자유낙하하는 버그만 빠르게(0.5~0.6초 안) 잡는다.</summary>
 	[Export] public float FallRecoveryThreshold = 2.5f;
 
-	/// <summary>다른 몬스터를 벽처럼 타고 오르는 기능(2026-08-14 사용자 요청:
-	/// "몬스터들은 다른 몬스터들도 벽 취급해서 타고 올라갈 수 있게 해줘") — 여러
-	/// 번 재수정을 거쳤다:
-	/// 1차) MoveAndSlide 충돌 노멀 판정 → "작동 안 함"(둥근 캡슐끼리 스치듯
-	///    미끄러져 지나가 접촉 자체가 잘 안 잡힘).
-	/// 2차) 근처에 있으면 무조건 Velocity.Y에 최소 속도를 매 프레임 얹음 →
-	///    "무한으로 솟구침"(높이와 무관하게 근처에 있는 한 매 프레임 재부팅됨).
-	/// 3차) 이웃보다 상대적으로 높아지면 그침 → 두 몬스터가 서로를 동시에 보고
-	///    동시에 밀어올리면 나란히 발맞춰 올라가 높이 차가 안 벌어짐.
-	/// 4차) 지형 절대 높이로 상한을 검 → 무한 상승은 막았지만 "둘이 같이 상한까지
-	///    솟구쳐서 별로"(사용자 재수정: "높이 비교하는 방식으로 하지 말고 그냥
-	///    타고 올라가게 하셈").
-	/// 최종) Velocity에 속도를 얹는 방식을 완전히 버리고, 이동 방향 앞쪽을
-	///    레이캐스트로 직접 찔러 다른 몬스터의 "진짜 콜리전 표면 높이"를 재서
-	///    그 실제 높이까지만(MoveToward로 부드럽게) 위치를 직접 끌어올린다 —
-	///    상수로 정한 가상의 상한이 아니라 실제 지오메트리에 의해서만 결정되므로
-	///    구조적으로 그 이상 못 올라간다("높이 비교" 자체가 필요 없어짐).
-	/// ClimbOverBlockingMonsters 참고.</summary>
+	/// <summary>다른 몬스터를 벽처럼 타고 오르는 기능 — 이동 방향 앞쪽을 레이캐스트로
+	/// 직접 찔러 다른 몬스터의 실제 콜리전 표면 높이를 재고, 그 높이까지만
+	/// (MoveToward로 부드럽게) 위치를 직접 끌어올린다. Velocity에 속도를 얹는
+	/// 방식이 아니라 레이캐스트가 찾은 실제 지오메트리가 상한이므로, 별도 높이
+	/// 비교 없이도 구조적으로 그 이상 못 올라간다. ClimbOverBlockingMonsters
+	/// 참고.</summary>
 	[Export] public float ClimbProbeDistance = 0.5f;
 	/// <summary>레이캐스트를 아래로 쏘기 시작하는, 지금 위치 기준 높이(m) — 이보다
 	/// 높은 장애물은 애초에 감지되지 않으므로 사실상 "한 번에 탈 수 있는 최대
-	/// 높이" 역할도 겸한다(몬스터 콜리전 높이 1.0보다 넉넉하게, 2026-08-14
-	/// 캡슐→박스 교체로 2.2 → 1.3 하향).</summary>
+	/// 높이" 역할도 겸한다(몬스터 콜리전 높이 1.0보다 넉넉하게).</summary>
 	[Export] public float ClimbMaxStepHeight = 1.3f;
 	[Export] public float ClimbRiseSpeed = 6f;
 
-	/// <summary>"충격탄" 스킬의 충격파(ShockwaveEffect, 2026-08-14 사용자 요청: "충격파
-	/// 크기만큼의 범위의 몹을 중앙으로 모으는 효과를 넣어줘")가 발동하면 SkillCaster가
-	/// 이 시간(초) 동안 velocity.X/Z를 매 프레임 Pull이 지정한 지점 쪽으로 강제한다 —
-	/// 그동안은 _target(플레이어) 추격 로직을 건너뛴다. 시간이 다 되면 자동으로
-	/// 원래 추격으로 복귀한다(별도 해제 호출 불필요).</summary>
+	/// <summary>"충격탄" 스킬의 충격파가 발동하면 SkillCaster가 이 시간(초) 동안
+	/// velocity.X/Z를 매 프레임 Pull이 지정한 지점 쪽으로 강제한다 — 그동안은
+	/// _target(플레이어) 추격을 건너뛰고, 시간이 다 되면 자동 복귀한다.</summary>
 	[Export] public float PullDuration = 0.5f;
 
-	/// <summary>Pull이 걸리는 순간부터 이 시간(초) 동안 TakeDamage를 전부 무시한다
-	/// (2026-08-18 사용자 요청: "충격탄 스킬에 무적시간 1초정도 넣어줘. 몹
-	/// 끌어당겨질때 다 맞아버려") — 끌려오는 동안 여러 몬스터가 한 지점(플레이어
-	/// 앞)에 뭉치는데, 그 상태로 계속 쏘면 산탄 펠릿 하나하나가 각자 명중 판정을
-	/// 받아 순식간에 과다 피해를 입는다. PullDuration(0.5초)보다 살짝 길게 잡아서
-	/// 끌려오는 내내 + 도착 직후 잠깐까지 보호한다. 최초 충격파 데미지(SkillCaster.
-	/// ApplyShockwavePull)는 Pull 호출보다 먼저 적용되므로 이 무적과 무관하게
-	/// 정상적으로 들어간다.</summary>
+	/// <summary>Pull이 걸리는 순간부터 이 시간(초) 동안 TakeDamage를 전부 무시한다 —
+	/// 끌려오는 동안 여러 몬스터가 한 지점(플레이어 앞)에 뭉치는데, 그대로 계속
+	/// 쏘면 펠릿 하나하나가 각자 명중 판정을 받아 순식간에 과다 피해를 입는다.
+	/// PullDuration보다 살짝 길게 잡아 끌려오는 내내 + 도착 직후까지 보호한다.
+	/// 최초 충격파 데미지(SkillCaster.ApplyShockwavePull)는 Pull 호출보다 먼저
+	/// 적용되므로 이 무적과 무관하게 정상적으로 들어간다.</summary>
 	[Export] public float PullInvincibilitySeconds = 1f;
 
 	private float _pullTimer;
@@ -209,7 +177,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	private float _climbProbeAccumulatedDelta;
 
 	/// <summary>PlayerHurtZone이 IContactDamageSource로 읽는 값 — 몬스터 종류마다
-	/// 다르다(2026-08-18, "재앙의 군단"은 4배).</summary>
+	/// 다르다("재앙의 군단"은 4배).</summary>
 	public double ContactDamage => _definition.ContactDamage;
 
 	public void Configure(EnemyDefinition definition, TerrainHeightField heightField, Node3D target)
@@ -223,10 +191,10 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	public override void _Ready()
 	{
 		AddToGroup("damageable");
-		// "충격탄" 스킬(shotgun_impact, 2026-08-14)이 비행 중 몬스터 충돌만 선택적으로
-		// 무시하기 위한 그룹 — FpsController.SetMonsterCollisionIgnored 참고. 레이어/
-		// 마스크 대신 CharacterBody3D 충돌 예외 목록을 쓰므로 Projectile/ShotgunMine의
-		// Area3D 피격 판정(damageable 그룹, 레이어 기반)에는 전혀 영향을 주지 않는다.
+		// "충격탄" 스킬 비행 중 몬스터 충돌만 선택적으로 무시하기 위한 그룹 —
+		// FpsController.SetMonsterCollisionIgnored 참고. 레이어/마스크 대신
+		// CharacterBody3D 충돌 예외 목록을 쓰므로 Projectile/ShotgunMine의 Area3D
+		// 피격 판정(damageable 그룹, 레이어 기반)에는 영향을 주지 않는다.
 		AddToGroup("monster");
 		SetupIcon();
 		SetupAura();
@@ -276,10 +244,9 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		_aura.Visible = true;
 	}
 
-	/// <summary>"충격탄" 충격파 반경 안의 몬스터를 towardPosition(충격파 중심 —
-	/// 보통 플레이어 위치) 쪽으로 PullDuration 동안 끌어당긴다(2026-08-14 사용자
-	/// 요청). SkillCaster가 충격파 스폰과 동시에 반경 안 "monster" 그룹 전부에
-	/// 호출한다.</summary>
+	/// <summary>"충격탄" 충격파 반경 안의 몬스터를 towardPosition(충격파 중심, 보통
+	/// 플레이어 위치) 쪽으로 PullDuration 동안 끌어당긴다. SkillCaster가 충격파
+	/// 스폰과 동시에 반경 안 "monster" 그룹 전부에 호출한다.</summary>
 	public void Pull(Vector3 towardPosition, float speed)
 	{
 		if (_dead)
@@ -292,10 +259,8 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 	public override void _PhysicsProcess(double delta)
 	{
-		// 사망(_dead) 이후에도 계속 갱신 — 예전 네이티브 빌보드 셰이더는 스크립트
-		// 진행 여부와 무관하게 매 프레임 카메라를 따라 재계산됐으므로(사망 연출
-		// 중에도 계속 정면을 향함), 그 느낌을 그대로 유지하려면 아래 이동/AI 로직의
-		// _dead 조기 반환보다 먼저 실행해야 한다.
+		// 사망(_dead) 이후에도 계속 갱신 — 사망 연출 중에도 계속 카메라를 향해야
+		// 하므로 아래 이동/AI 로직의 _dead 조기 반환보다 먼저 실행한다.
 		if (_icon is not null && GetViewport().GetCamera3D() is { } camera)
 			SpriteBillboard.RotateTowardCamera(_icon, camera, IconBillboardMaxDegreesPerSecond, (float)delta, IconBillboardMaxPitchDegrees);
 
@@ -309,12 +274,10 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		velocity.Y = Mathf.Max(velocity.Y - Gravity * (float)delta, -TerminalFallSpeed);
 
 		// 오르기 판정용으로 "원래 가려던 방향"을 따로 기억해둔다 — MoveAndSlide 이후의
-		// Velocity를 쓰면 안 된다(2026-08-14 사용자 재수정: "이렇게 하니까 아예 몬스터
-		// 위로 올라가지 못함" 버그 원인). 캡슐과 달리 박스는 서로 평평한 면끼리 정면으로
-		// 맞부딪히면 미끄러질 각도가 거의 없어서, MoveAndSlide가 그 방향의 속도를 거의
-		// 0으로 흡수해버리는 경우가 흔하다 — 그러면 그 직후 Velocity를 보고 "지금 안
-		// 움직이는 중이니 오를 필요 없음"으로 잘못 판단해 정작 막혀서 멈춘 그 순간에
-		// 오르기 판정 자체가 실행되지 않았다.
+		// Velocity는 쓸 수 없다: 박스 콜라이더끼리 평평한 면으로 정면 충돌하면 미끄러질
+		// 각도가 거의 없어 MoveAndSlide가 그 방향 속도를 거의 0으로 흡수해버리고,
+		// 그러면 막혀서 멈춘 바로 그 순간에 "안 움직이는 중"으로 오판해 오르기 판정이
+		// 실행되지 않는다.
 		Vector3 intendedDir = Vector3.Zero;
 
 		if (_pullTimer > 0f)
@@ -356,14 +319,10 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		Velocity = velocity;
 		MoveAndSlide();
 
-		// 오르기 판정 레이캐스트(ClimbProbeDistanceFractions당 1발, 최대 3발)를 매
-		// 물리 프레임 대신 ClimbProbeIntervalFrames 프레임마다 한 번만 쏜다 — 몬스터
-		// 수에 비례해 스케일하는 부분이라(추격 중엔 intendedDir이 거의 항상 0이
-		// 아니라서 매 프레임 실행됨) 순수 최적화로 완화한다(2026-08-18 리팩토링).
-		// 건너뛴 프레임들의 delta를 누적해서 넘기므로 ClimbRiseSpeed 기준 실제
-		// 상승 속도(m/s)는 그대로 유지되고, 다만 상승이 프레임당이 아니라
-		// ClimbProbeIntervalFrames마다 한 번씩 계단식으로 갱신된다 — 60fps 기준
-		// 2프레임(약 33ms) 간격이라 체감상 오르기 동작이 달라지지 않는다.
+		// 오르기 판정 레이캐스트(최대 3발)를 매 물리 프레임 대신 ClimbProbeIntervalFrames
+		// 프레임마다 한 번만 쏜다 — 몬스터 수에 비례해 스케일하는 부분이라 순수
+		// 최적화로 완화한다. 건너뛴 프레임들의 delta를 누적해서 넘기므로
+		// ClimbRiseSpeed 기준 실제 상승 속도(m/s)는 그대로 유지된다.
 		_climbProbeAccumulatedDelta += (float)delta;
 		_climbProbeCounter++;
 		if (_climbProbeCounter >= ClimbProbeIntervalFrames)
@@ -376,27 +335,12 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	}
 
 	/// <summary>이동 방향 앞쪽(ClimbProbeDistance)에서 ClimbMaxStepHeight 높이부터
-	/// 바로 아래로 레이캐스트를 쏴서 다른 "monster"의 실제 콜리전 표면을 직접
-	/// 찾는다 — 맞으면 그 실제 표면 높이(+GroundOffset)까지만 ClimbRiseSpeed로
-	/// 부드럽게(MoveToward) 위치를 끌어올린다. Velocity에 속도를 얹는 예전 방식들과
-	/// 달리 "이 이상 못 올라간다"는 상한이 레이캐스트가 실제로 찾아낸 표면
-	/// 그 자체이므로, 따로 높이를 비교하거나 상수로 상한을 정할 필요가 없다
-	/// (2026-08-14 사용자 요청, 여러 재수정 끝에 최종 변경 — 클래스 doc 참고).
-	///
-	/// "monster" 그룹만 대상이라 애초에 플레이어는 절대 안 걸린다("몬스터들이
-	/// 플레이어는 벽처럼 넘으면 안됨") — 혹시 몰라 hitNode.IsInGroup("player")도
-	/// 한 번 더 방어적으로 제외한다.
-	///
-	/// intendedDir은 MoveAndSlide 이후의 Velocity가 아니라 그 전에 "원래 가려던
-	/// 방향"을 그대로 넘겨받는다(2026-08-14 재수정: "아예 몬스터 위로 올라가지
-	/// 못함" 버그 수정) — 박스 콜라이더끼리 평평한 면으로 정면 충돌하면 MoveAndSlide가
-	/// 그 방향 속도를 거의 0으로 흡수해버려서, 정작 막혀서 멈춘 그 순간에 Velocity
-	/// 기준으로는 "안 움직이는 중"으로 보여 오르기 판정 자체가 실행되지 않았었다.
-	///
-	/// 레이 하나만 정확히 ClimbProbeDistance 지점을 찔렀더니 이웃 폭(약 0.8m)에
-	/// 비해 살짝만 어긋나도 쉽게 빗나가서 "올라탔다가 못 올라탔다가 거림"이라는
-	/// 피드백을 받았다(2026-08-14) — ClimbProbeDistanceFractions로 이동 방향을
-	/// 따라 여러 지점을 순서대로 찔러봐서 명중률을 높인다.</summary>
+	/// 바로 아래로 레이캐스트를 쏴서 다른 "monster"의 실제 콜리전 표면을 찾고, 맞으면
+	/// 그 높이(+GroundOffset)까지만 ClimbRiseSpeed로 부드럽게 끌어올린다. "monster"
+	/// 그룹만 대상이라 플레이어는 안 걸리지만, hitNode.IsInGroup("player")도 방어적
+	/// 으로 한 번 더 제외한다. 레이 하나만 쏘면 이웃 폭(~0.8m) 대비 살짝만 어긋나도
+	/// 빗나가므로, 이동 방향을 따라 여러 지점(ClimbProbeDistanceFractions)을 순서대로
+	/// 찔러 명중률을 높인다.</summary>
 	private static readonly float[] ClimbProbeDistanceFractions = { 0.3f, 0.6f, 1.0f };
 
 	/// <summary>오르기 판정 레이캐스트를 매 물리 프레임이 아니라 이 프레임마다 한 번씩만
@@ -444,8 +388,8 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		}
 	}
 
-	/// <summary>Jolt가 드물게 바닥 접촉을 완전히 잃고 자유낙하하는 버그(2026-08-13 헤드리스
-	/// 실측으로 확인)를 잡는 안전망. 정상적인 물리 상태에서는 발동하지 않는다.</summary>
+	/// <summary>Jolt가 드물게 바닥 접촉을 완전히 잃고 자유낙하하는 경우를 잡는
+	/// 안전망 — 정상적인 물리 상태에서는 발동하지 않는다.</summary>
 	private void RecoverIfFallenThroughTerrain()
 	{
 		if (_heightField is null)
@@ -493,9 +437,8 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		// 사망 화면 "처치한 유닛" 표시용 — 종류 무관, 상한 없이 전부 센다.
 		gameManager.RegisterKill();
 
-		// "일반 몬스터 처치" 목표는 이름 그대로 일반 몬스터 전용 — "재앙의 군단"은
-		// 별도 타이머로 등장하는 이질적인 몬스터라(2026-08-18 사용자 요청) 이 카운터에
-		// 안 들어간다.
+		// "일반 몬스터 처치" 목표는 일반 몬스터 전용 — 별도 타이머로 등장하는
+		// "재앙의 군단"은 이 카운터에 안 들어간다.
 		if (_definition.Id != LegionId)
 			gameManager.RegisterNormalMonsterKill();
 
@@ -503,7 +446,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	}
 
 	/// <summary>빨갛게 물들면서 옆으로 픽 쓰러지고 가라앉는 짧은 연출 뒤에 먼지
-	/// 이펙트를 띄우고 사라진다(2026-08-18 사용자 요청, 클래스 doc 참고).</summary>
+	/// 이펙트를 띄우고 사라진다.</summary>
 	private void PlayDeathAnimation()
 	{
 		var tween = CreateTween();
@@ -525,7 +468,6 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 	private void FinishDeath()
 	{
-		// 2026-08-18 사용자 요청: "몬스터 사망시의 이펙트도 하나 추가해주고".
 		EnemyDeathEffectSpawner.Spawn(this, GlobalPosition);
 		QueueFree();
 	}

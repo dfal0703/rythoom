@@ -136,6 +136,10 @@ public partial class ShotgunViewModel : Node3D
 	/// 얼마나 눕든, 이건 Model 전체가 같이 돌아서 자동으로 맞음) 손이 항상
 	/// 실제 약실 위치를 향해 뻗는다.</summary>
 	[Export] public float BreechReachOffsetZ = 0.03f;
+	/// <summary>삽탄 사이클 한 번 안에서 손이 약실까지 뻗는/거두는 동작이 차지하는
+	/// 몫(0~1, 나머지는 약실에 닿아 멈춰있는 홀드).</summary>
+	[Export] public float InsertReachShare = 0.35f;
+	[Export] public float InsertRetractShare = 0.3f;
 	/// <summary>펌프 액션의 슬라이드 거리 — 평소/과열 모두 PumpRackCycles(1회)만
 	/// 반복한다. 과열로 늘어난 시간의 절반은 아래 톡톡 두드리기 구간이, 나머지
 	/// 절반은 이 펌프 구간의 "재생 시간"이 늘어나는 형태로 흡수한다(반복 횟수가
@@ -144,7 +148,7 @@ public partial class ShotgunViewModel : Node3D
 	/// 홀드 시간(PumpRiseShare/PumpFallShare 기준 baseline)은 거의 고정해두고
 	/// 당기고/미는 동작 자체의 재생 시간만 늘려서 넘긴다.</summary>
 	[Export] public float PumpRackSlideDistance = 0.09f;
-	[Export] public int PumpRackCycles = 1;
+	[Export] public int PumpRackCycles = 1;w
 	/// <summary>펌프 한 사이클 안에서 뒤로 당기는 동작의 몫(0~1) — 나머지
 	/// (1-이 값-PumpFallShare)는 "다 당긴 채 멈춰있는" 홀드 구간이다. 평소엔
 	/// 이 비율 그대로 재생되지만, 과열로 펌프 구간 전체 시간이 늘어나면
@@ -524,20 +528,22 @@ public partial class ShotgunViewModel : Node3D
 		return 0f;
 	}
 
-	/// <summary>셸 두 발씩 밀어넣는 주기를 cyclesTotal번 반복(빈손→약실까지 뻗어
-	/// 밀어넣음→빈손, UpdatePumpRack과 같은 사이클 나누기 패턴) — loadProgress는
-	/// 삽탄 구간 안에서만 0~1로 흐르는 하위 진행률이다. 목표 지점을
-	/// hingeAngleDegrees로 매번 다시 계산하므로(ComputeBreechTarget) 총열이 어느
-	/// 각도로 열려 있든 손이 항상 그 실제 약실 위치를 향해 뻗는다. 셸은 한 사이클
-	/// 안에서 반쯤 뻗었을 때부터 보였다가 약실에 닿는 순간(사이클 중반) 사라진다.</summary>
+	/// <summary>셸 두 발씩 밀어넣는 주기를 cyclesTotal번 반복 — loadProgress는 삽탄
+	/// 구간 안에서만 0~1로 흐르는 하위 진행률. 목표 지점은 hingeAngleDegrees로 매번
+	/// 다시 계산해(ComputeBreechTarget) 총열이 어느 각도든 손이 실제 약실을
+	/// 향한다.</summary>
 	private void UpdateShellInsert(float loadProgress, int cyclesTotal, float hingeAngleDegrees)
 	{
 		float cycleProgress = loadProgress * cyclesTotal;
 		float cyclePhase = cycleProgress - Mathf.Floor(cycleProgress);
-		float reach = SnapEnvelope01(cyclePhase, 0.18f, 0.18f);
+		float reach = SnapEnvelope01(cyclePhase, InsertReachShare, InsertRetractShare);
 		Vector3 breechTarget = ComputeBreechTarget(hingeAngleDegrees);
 		_rightHand.Position = _rightHandRestPosition.Lerp(breechTarget, reach);
-		_reloadShellPair.Visible = cyclePhase is > 0.12f and < 0.6f;
+
+		float holdShare = 1f - InsertReachShare - InsertRetractShare;
+		float visibleStart = InsertReachShare * 0.65f;
+		float visibleEnd = InsertReachShare + holdShare * 0.65f;
+		_reloadShellPair.Visible = cyclePhase > visibleStart && cyclePhase < visibleEnd;
 		ApplyReloadShellTilt(hingeAngleDegrees);
 	}
 
