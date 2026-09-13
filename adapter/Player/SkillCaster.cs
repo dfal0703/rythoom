@@ -57,20 +57,15 @@ public sealed class SkillCaster
     /// 예외 — ShotgunReloadTotalSeconds에서 열기/삽탄/닫기의 고정 시간을 뺀
     /// 나머지를 전부 가져가므로, 과열로 총 시간이 늘어나면 이 값보다 오래
     /// 걸린다(횟수가 아니라 재생 시간이 늘어남). PumpBaselineSeconds는 평소
-    /// (과열 아닐 때) 펌프 재생 시간과 정확히 같다 — 예전엔 0.525였는데
-    /// "펌프가 너무 느리다"는 피드백으로 줄였다(그만큼 전체 재장전 시간도
-    /// 조금 짧아짐).</summary>
+    /// (과열 아닐 때) 펌프 재생 시간과 정확히 같다.</summary>
     private const double ShotgunReloadOpenBaselineSeconds = 0.3;
     private const double ShotgunReloadCloseBaselineSeconds = 0.25;
     private const double ShotgunReloadPumpBaselineTime = 0.38;
 
     /// <summary>삽탄 사이클 한 번(손을 약실로 뻗어 셸 두 발을 밀어넣고 빼는 동작)이
     /// 걸리는 절대 시간(초) — 잔탄 부족분/최대 탄약과 무관하게 항상 이 값 그대로라
-    /// 재장전마다 삽탄 애니메이션 속도가 똑같다. 예전엔 이 시간을 "최대 사이클
-    /// 수로 나눈 몫"으로 계산해서 최대 탄약이 클수록(사이클이 많을수록) 사이클
-    /// 하나가 부자연스럽게 짧아졌다(10발/사이클당2발=5사이클 → 0.2초로 너무 빠름
-    /// — 사용자 피드백). 이제는 반대로 총 재장전 시간(아래 생성자의
-    /// shotgunFullReloadSeconds) 쪽이 사이클 수에 비례해서 늘어난다.</summary>
+    /// 재장전마다 삽탄 애니메이션 속도가 똑같다. 총 재장전 시간(아래 생성자의
+    /// shotgunFullReloadSeconds)이 사이클 수에 비례해서 늘어나는 쪽이다.</summary>
     private const double ShotgunReloadPerCycleSeconds = 0.3;
 
     /// <summary>총구(MuzzlePoint)가 화면 오른쪽에 치우쳐 있어서, 펠릿이 카메라 정면과
@@ -106,16 +101,14 @@ public sealed class SkillCaster
 
     /// <summary>차지를 끝까지 채웠을 때 총구 화염(MuzzleFlashEffect) 크기에 추가로
     /// 곱해지는 배율 — 반동과 같은 chargeRatio(0~1)로 선형 보간되지만 별도 상수라
-    /// 반동과 독립적으로 "더 돋보이는" 정도를 조절할 수 있다(사용자 요청 — 처음엔
-    /// 1.0이었는데 "차이가 잘 안 보인다"는 피드백으로 1.8로 올림).</summary>
+    /// 반동과 독립적으로 "더 돋보이는" 정도를 조절할 수 있다.</summary>
     private const float ChargeMuzzleFlashExtraMultiplier = 1.8f;
 
     /// <summary>산탄 난사 중 자동 발사되는 한 발의 총구 화염 크기 배율 — 빠르게
-    /// 연사되는 만큼 한 발 한 발이 확실히 눈에 띄어야 "난사 중"임이 강조된다
-    /// (사용자 요청 — 처음엔 1.6이었는데 "차이가 잘 안 보인다"는 피드백으로
-    /// 2.2로 올림). 화면 흔들림/반동에는 영향을 주지 않는다(0.15초 간격으로
-    /// 계속 흔들리면 산만해지므로 AutoFireShotgunSprayShot은 recoilStrength를
-    /// 그대로 기본값 1로 둔다).</summary>
+    /// 연사되는 만큼 한 발 한 발이 확실히 눈에 띄어야 "난사 중"임이 강조된다.
+    /// 화면 흔들림/반동에는 영향을 주지 않는다(0.15초 간격으로 계속 흔들리면
+    /// 산만해지므로 AutoFireShotgunSprayShot은 recoilStrength를 그대로 기본값
+    /// 1로 둔다).</summary>
     private const float ShotgunSprayMuzzleFlashScale = 2.2f;
 
     /// <summary>산탄총 콤보 스킬 "산탄 난사"(shotgun_spray) — 발동 즉시 탄창이
@@ -223,10 +216,9 @@ public sealed class SkillCaster
 
     /// <summary>이번 재장전이 실제로 걸리는 총 시간(초) — 과열이면 그만큼 늘어난
     /// 최종값. ShotgunViewModel이 열기/삽탄/닫기 세 동작의 절대 시간(고정)을 이
-    /// 값에서 역산하고, 남는 시간을 전부 마지막 펌프 구간에 배분한다 — 펌프는
-    /// 반복 횟수(항상 1회) 대신 "재생 시간"이 늘어나 과열일수록 뻑뻑하게 천천히
-    /// 당겨지는 것처럼 보인다(사용자 요청 — 여러 번 반복하는 연출은 부자연스
-    /// 러웠음).</summary>
+    /// 값에서 역산하고, 남는 시간을 전부 톡톡 두드리기 구간과 마지막 펌프 구간에
+    /// 배분한다 — 펌프는 반복 횟수(항상 1회) 대신 "재생 시간"이 늘어나 과열일수록
+    /// 뻑뻑하게 천천히 당겨지는 것처럼 보인다.</summary>
     public double ShotgunReloadTotalSeconds => _shotgunAmmo.CurrentReloadDurationSeconds;
 
     /// <summary>이번 재장전에서 반복할 삽탄 사이클 수 — 재장전 시작 시점의 잔탄
@@ -246,13 +238,12 @@ public sealed class SkillCaster
     /// 있는 시간"의 기준 비율로 써서, 과열로 실제 펌프 재생 시간
     /// (ShotgunReloadTotalSeconds에서 열기/삽탄/닫기를 뺀 나머지)이 이 값보다
     /// 길어져도 늘어난 몫이 전부 "가만히 멈춰 있는 시간"으로만 가지 않고 당기고
-    /// 미는 동작 자체가 느려지게 한다(사용자 피드백 — 그냥 늘리면 "당기고 오래
-    /// 멈췄다가 미는" 것처럼 보여 부자연스러웠음).</summary>
+    /// 미는 동작 자체가 느려지게 한다.</summary>
     public double ShotgunReloadPumpBaselineSeconds => ShotgunReloadPumpBaselineTime;
 
     /// <summary>삽탄 사이클 한 번이 차지하는 고정 시간(초) — 이번 재장전에 필요한
     /// 사이클 수(ShotgunReloadCyclesTotal)를 곱한 만큼만 재장전 시간에 더해진다.
-    /// 과열이어도 이 값 자체는 절대 늘어나지 않는다(사용자 요청).</summary>
+    /// 과열이어도 이 값 자체는 절대 늘어나지 않는다.</summary>
     public double ShotgunReloadInsertCycleSeconds => ShotgunReloadPerCycleSeconds;
 
     /// <summary>다음 한 발이 산탄 지뢰로 충전돼 있는지 — AmmoHud가 폴링해서 "다음
@@ -466,10 +457,9 @@ public sealed class SkillCaster
 
     /// <summary>발사 한 번의 공통 부수 효과 — 화면 흔들림/반동 킥, 총구 화염
     /// (muzzleFlashScale로 크기 조절 — 차지/난사는 더 크게), 빈 탄피 배출(총열
-    /// 오른쪽으로 튕겨나가 자연스럽게 사라짐 — 사용자 요청으로 재장전 애니메이션
-    /// 에서 발사 시점으로 옮겨왔다). 탄피는 카메라 자식이 아니라 씬 루트에
-    /// 스폰되므로(ShellCasingEjectEffectSpawner) 발사 후 카메라가 돌아도 이미
-    /// 날아간 탄피는 월드 공간에 그대로 남는다.</summary>
+    /// 오른쪽으로 튕겨나가 자연스럽게 사라짐). 탄피는 카메라 자식이 아니라 씬
+    /// 루트에 스폰되므로(ShellCasingEjectEffectSpawner) 발사 후 카메라가 돌아도
+    /// 이미 날아간 탄피는 월드 공간에 그대로 남는다.</summary>
     private void TriggerFireEffects(float recoilStrength, float muzzleFlashScale = 1f)
     {
         _controller.Shake(ShotgunFireShakeTrauma, recoilStrength);

@@ -23,23 +23,29 @@ public static class SpriteBillboard
         icon.Shaded = false;
     }
 
-    /// <summary>카메라를 향하는 회전(쿼터니언 전체, 상하좌우 모두)을 초당
-    /// maxDegreesPerSecond로 속도 제한해 구면 보간(Slerp)으로 부드럽게 따라가게 한다.
-    /// 목표 각도는 Node3D.LookAt으로 구하되, LookAt은 로컬 -Z를 target 쪽으로 향하게
-    /// 하고 Sprite3D의 정면은 +Z라서, 카메라의 대칭점(반대쪽)을 바라보게 해서 -Z가
-    /// 카메라 반대편을, +Z가 카메라를 향하게 만든다(네이티브 Billboard=Enabled 셰이더와
-    /// 동일한 결과).</summary>
-    public static void RotateTowardCamera(Node3D pivot, Camera3D camera, float maxDegreesPerSecond, float delta)
+    /// <summary>카메라를 향하는 회전을 초당 maxDegreesPerSecond로 속도 제한해 구면
+    /// 보간(Slerp)으로 부드럽게 따라가게 한다. 좌우(요) 회전은 카메라 방향을 그대로
+    /// 따라가지만, 상하(피치) 기울임은 maxPitchDegrees로 각도 자체를 한 번 더
+    /// 클램프한다 — 카메라가 위/아래에 있을 때 스프라이트가 눕듯이 크게 기울어지면
+    /// 납작한 2D 실루엣이라 훨씬 부자연스러워 보이기 때문(좌우 회전은 여전히
+    /// 평면이 그대로 도는 것처럼 보여 덜 어색함). Sprite3D의 정면은 +Z, LookAt은
+    /// 로컬 -Z를 target 쪽으로 향하게 하므로, 카메라의 대칭점(반대쪽)을 바라보게
+    /// 해서 -Z가 카메라 반대편을, +Z가 카메라를 향하게 만든다(네이티브
+    /// Billboard=Enabled 셰이더와 같은 방향 규약).</summary>
+    public static void RotateTowardCamera(Node3D pivot, Camera3D camera, float maxDegreesPerSecond, float delta,
+        float maxPitchDegrees = 90f)
     {
         Vector3 toCamera = camera.GlobalPosition - pivot.GlobalPosition;
-        if (toCamera.LengthSquared() < 0.0001f)
-            return; // 카메라와 거의 같은 위치 — 방향이 정의되지 않으니 이번 프레임은 건너뛴다.
-        if (Mathf.Abs(toCamera.Normalized().Dot(Vector3.Up)) > 0.9999f)
-            return; // 카메라가 거의 정확히 바로 위/아래 — LookAt이 Up 벡터와 평행해져 정의되지 않는다.
+        Vector3 horizontal = new(toCamera.X, 0f, toCamera.Z);
+        if (horizontal.LengthSquared() < 0.0001f)
+            return; // 카메라가 거의 정확히 바로 위/아래 — 수평 방향이 정의되지 않는다.
+
+        float pitch = Mathf.Clamp(Mathf.Atan2(toCamera.Y, horizontal.Length()),
+            -Mathf.DegToRad(maxPitchDegrees), Mathf.DegToRad(maxPitchDegrees));
+        Vector3 clampedDirection = horizontal.Normalized() * Mathf.Cos(pitch) + Vector3.Up * Mathf.Sin(pitch);
 
         Quaternion current = pivot.Quaternion;
-        Vector3 awayFromCamera = pivot.GlobalPosition - toCamera;
-        pivot.LookAt(awayFromCamera, Vector3.Up);
+        pivot.LookAt(pivot.GlobalPosition - clampedDirection, Vector3.Up);
         Quaternion target = pivot.Quaternion;
         pivot.Quaternion = current;
 

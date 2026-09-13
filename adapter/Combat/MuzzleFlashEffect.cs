@@ -38,8 +38,8 @@ public partial class MuzzleFlashEffect : Node3D
         var sparkMaterial = (StandardMaterial3D)_sparkMaterialTemplate.Duplicate();
 
         // 가산 혼합(Add)이라 albedo_color를 1보다 밝게 주면 실제로 더 쨍하고 하얗게
-        // 타오르는 것처럼 보인다 — 크기만 키우면 "커진 흐릿한 빛" 정도로만 보여
-        // 차지/난사 강화가 잘 안 보인다는 피드백이 있어서(색까지 같이 밝힌다).
+        // 타오르는 것처럼 보인다 — 크기만 키우면 "커진 흐릿한 빛" 정도로만 보이므로
+        // 색까지 같이 밝힌다.
         float brightness = Mathf.Min(2.2f, _scale);
         glowMaterial.AlbedoColor = new Color(brightness, brightness, brightness, 1f);
         sparkMaterial.AlbedoColor = new Color(brightness, brightness, brightness, 1f);

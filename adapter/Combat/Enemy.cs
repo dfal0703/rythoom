@@ -56,10 +56,13 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	[Export] public NodePath IconPath = "Icon";
 	/// <summary>아이콘이 카메라를 향해 회전하는 최대 속도(도/초) — Billboard를
 	/// Disabled로 두고 매 물리 프레임 SpriteBillboard.RotateTowardCamera로 이 속도
-	/// 상한을 걸며 직접 갱신한다(카메라가 스치듯 지나가도 살짝 뒤처지며 따라옴).
-	/// Y축(좌우)뿐 아니라 상하 기울임까지 같이 제한해야 카메라 높이가 다를 때
-	/// 스프라이트가 찌그러지지 않는다.</summary>
+	/// 상한을 걸며 직접 갱신한다(카메라가 스치듯 지나가도 살짝 뒤처지며 따라옴).</summary>
 	[Export] public float IconBillboardMaxDegreesPerSecond = 240f;
+	/// <summary>카메라가 위/아래에 있을 때 아이콘이 상하로 기울어질 수 있는 최대
+	/// 각도 — 납작한 2D 실루엣이라 세로로 크게 눕듯이 기울면 훨씬 부자연스러워
+	/// 보여서 좌우 회전보다 훨씬 낮게 잡는다(SpriteBillboard.RotateTowardCamera
+	/// 참고).</summary>
+	[Export] public float IconBillboardMaxPitchDegrees = 10f;
 	[Export] public float SquashDuration = 0.06f;
 	[Export] public float RecoverDuration = 0.24f;
 
@@ -294,7 +297,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		// 중에도 계속 정면을 향함), 그 느낌을 그대로 유지하려면 아래 이동/AI 로직의
 		// _dead 조기 반환보다 먼저 실행해야 한다.
 		if (_icon is not null && GetViewport().GetCamera3D() is { } camera)
-			SpriteBillboard.RotateTowardCamera(_icon, camera, IconBillboardMaxDegreesPerSecond, (float)delta);
+			SpriteBillboard.RotateTowardCamera(_icon, camera, IconBillboardMaxDegreesPerSecond, (float)delta, IconBillboardMaxPitchDegrees);
 
 		if (_dead || _target is null)
 			return;

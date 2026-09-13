@@ -15,8 +15,16 @@ public partial class SandbagDummy : StaticBody3D, IDamageable
     [Export] public NodePath IconPath = "Icon";
     [Export] public float SquashDuration = 0.06f;
     [Export] public float RecoverDuration = 0.24f;
+    /// <summary>아이콘이 카메라를 향해 회전하는 최대 속도(도/초) — Enemy와 같은
+    /// 이유로 네이티브 Billboard=Enabled 대신 Disabled + 매 프레임
+    /// SpriteBillboard.RotateTowardCamera로 직접 갱신한다.</summary>
+    [Export] public float IconBillboardMaxDegreesPerSecond = 240f;
+    /// <summary>카메라가 위/아래에 있을 때 아이콘이 상하로 기울어질 수 있는 최대
+    /// 각도 — Enemy.IconBillboardMaxPitchDegrees와 같은 이유.</summary>
+    [Export] public float IconBillboardMaxPitchDegrees = 10f;
 
     private HitSquashEffect _hitSquash = null!;
+    private Sprite3D? _icon;
 
     public override void _Ready()
     {
@@ -25,11 +33,19 @@ public partial class SandbagDummy : StaticBody3D, IDamageable
         _hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
     }
 
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_icon is not null && GetViewport().GetCamera3D() is { } camera)
+            SpriteBillboard.RotateTowardCamera(_icon, camera, IconBillboardMaxDegreesPerSecond, (float)delta, IconBillboardMaxPitchDegrees);
+    }
+
     private void SetupIcon()
     {
         if (!HasNode(IconPath) || GetNode(IconPath) is not Sprite3D icon)
             return;
-        SpriteBillboard.ApplyTo(icon, PlaceholderSprite.BlobTexture, new Color(0.75f, 0.6f, 0.45f));
+        SpriteBillboard.ApplyTo(icon, PlaceholderSprite.BlobTexture, new Color(0.75f, 0.6f, 0.45f),
+            billboard: BaseMaterial3D.BillboardModeEnum.Disabled);
+        _icon = icon;
     }
 
     public void TakeDamage(double amount, string elementId)
