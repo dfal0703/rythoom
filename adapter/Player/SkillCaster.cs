@@ -60,9 +60,9 @@ public sealed class SkillCaster
     /// (과열 아닐 때) 펌프 재생 시간과 정확히 같다 — 예전엔 0.525였는데
     /// "펌프가 너무 느리다"는 피드백으로 줄였다(그만큼 전체 재장전 시간도
     /// 조금 짧아짐).</summary>
-    private const double ShotgunReloadOpenBaselineSeconds = 0.525;
-    private const double ShotgunReloadCloseBaselineSeconds = 0.45;
-    private const double ShotgunReloadPumpBaselineTime = 0.3;
+    private const double ShotgunReloadOpenBaselineSeconds = 0.3;
+    private const double ShotgunReloadCloseBaselineSeconds = 0.25;
+    private const double ShotgunReloadPumpBaselineTime = 0.38;
 
     /// <summary>삽탄 사이클 한 번(손을 약실로 뻗어 셸 두 발을 밀어넣고 빼는 동작)이
     /// 걸리는 절대 시간(초) — 잔탄 부족분/최대 탄약과 무관하게 항상 이 값 그대로라

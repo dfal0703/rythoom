@@ -151,16 +151,27 @@ public partial class ShotgunViewModel : Node3D
 	[Export] public float PumpRiseShare = 0.28f;
 	[Export] public float PumpFallShare = 0.08f;
 
-	/// <summary>과열 재장전에서 늘어난 시간의 절반을 흡수하는 "톡톡 두드리기"
-	/// 구간(UpdateOverheatTap) — 총이 약간 고장 나 있다가 스스로 회복하려는
-	/// 것처럼, 오른손이 총 위쪽을 두드리는 동작을 닫기가 끝난 뒤 반복한다(펌프
-	/// 액션 전). 총열은 전혀 건드리지 않는다 — 이전엔 힌지를 살짝 들썩이게
-	/// 했는데 "총이 구부러지는 것처럼 보여 부자연스럽다"는 피드백으로 뺐다.
-	/// 한 사이클당 걸리는 절대 시간(OverheatTapCycleSeconds)은 고정이고, 늘어난
-	/// 시간만큼 반복 "횟수"만 늘어난다. 과열이 아니면 이 구간의 폭은 0이라
-	/// 전혀 보이지 않는다.</summary>
-	[Export] public float OverheatTapCycleSeconds = 0.35f;
-	[Export] public float OverheatTapUpDistance = 0.05f;
+	/// <summary>과열 재장전에서 늘어난 시간을 흡수하는 "톡톡 두드리기" 구간
+	/// (UpdateOverheatTap) — 총이 약간 고장 나 있다가 스스로 회복하려는
+	/// 것처럼, 오른손이 총구 쪽으로 한 번 뻗어 그 자리에 머문 채 작게 톡톡
+	/// 두드리는 동작을 닫기가 끝난 뒤 반복한다(펌프 액션 전). 매 두드림마다
+	/// 손이 휴식 자세까지 완전히 왕복하면 "왔다갔다"하는 것처럼 보인다는
+	/// 피드백으로, 큰 이동(뻗기/거두기)은 이 구간 전체에서 딱 한 번만 하고
+	/// 그 사이에 작은 두드림(OverheatTapKnockDistance)만 반복한다. 총열은
+	/// 전혀 건드리지 않는다 — 이전엔 힌지를 살짝 들썩이게 했는데 "총이
+	/// 구부러지는 것처럼 보여 부자연스럽다"는 피드백으로 뺐다.
+	///
+	/// 두드림 횟수는 시간 예산에서 역산하지 않고 항상 OverheatTapKnockCount로
+	/// 고정한다 — 예전엔 예산이 어중간하면 1번만 나오기도 했는데(사용자
+	/// 피드백: "그래도 2번 정도는 하게"), 이 구간이 차지하는 시간 자체를
+	/// OverheatTapCycleSeconds*OverheatTapKnockCount로 고정해두고, 과열로
+	/// 늘어난 시간 중 이 구간이 다 못 쓴 나머지는 전부 펌프 재생 시간으로
+	/// 넘긴다.</summary>
+	[Export] public float OverheatTapCycleSeconds = 0.6f;
+	[Export] public int OverheatTapKnockCount = 2;
+	[Export] public float OverheatTapForwardDistance = 0.45f;
+	[Export] public float OverheatTapUpDistance = 0.2f;
+	[Export] public float OverheatTapKnockDistance = 0.04f;
 
 	/// <summary>우클릭 차지 시간에 비례해 총열이 벌겋게 달아오르는 이펙트(0=평소
 	/// 검은 총열~1=최대로 달아오름) — 산탄 난사 스킬이 활성 상태인 동안도 항상
@@ -413,10 +424,13 @@ public partial class ShotgunViewModel : Node3D
 		// 과열이 아니면 0에 가까워 tapEnd==closeEnd가 되어 5)의 폭이 그대로 0.
 		double extraSeconds = System.Math.Max(0.0,
 			actualTotalSeconds - openSeconds - insertSeconds - closeSeconds - pumpBaselineSeconds);
-		double tapSeconds = extraSeconds * 0.5;
-		int tapCycles = tapSeconds > OverheatTapCycleSeconds * 0.5
-			? System.Math.Max(1, (int)System.Math.Round(tapSeconds / OverheatTapCycleSeconds))
-			: 0;
+		// 두드림 횟수는 항상 OverheatTapKnockCount로 고정 — 시간 예산에서
+		// 역산하지 않는다(예산이 어중간하면 1번만 나오는 문제가 있었음). 이
+		// 구간이 다 못 쓴 나머지 extraSeconds는 전부 아래 펌프 재생 시간으로
+		// 넘어간다.
+		double tapPhaseSeconds = OverheatTapCycleSeconds * OverheatTapKnockCount;
+		double tapSeconds = System.Math.Min(extraSeconds, tapPhaseSeconds);
+		int tapCycles = tapSeconds > tapPhaseSeconds * 0.5 ? OverheatTapKnockCount : 0;
 		if (tapCycles == 0)
 			tapSeconds = 0.0;
 
@@ -502,16 +516,31 @@ public partial class ShotgunViewModel : Node3D
 	}
 
 	/// <summary>과열 재장전에서 늘어난 시간의 절반을 흡수하는 "톡톡 두드리기"
-	/// 동작 — 오른손이 총 위쪽으로 짧게 튀어올랐다 내려오는 것을 cycles번 반복
-	/// (UpdatePumpRack/UpdateShellInsert와 같은 사이클 나누기 패턴). 총열
-	/// 힌지는 전혀 건드리지 않는다 — "구부러져 보인다"는 피드백으로 이전의
-	/// 지터는 제거했다.</summary>
+	/// 동작 — 큰 이동(총구 쪽으로 뻗기/거두기)은 tapPhaseProgress 기준으로 이
+	/// 구간 전체에서 딱 한 번만 일어나고(reach), 그 뻗은 채로 머무는 동안
+	/// cycles번의 작은 두드림(knock, OverheatTapKnockDistance만큼 아래로
+	/// 톡톡)이 반복된다 — 매번 손이 휴식 자세까지 완전히 왕복하면 "왔다갔다"
+	/// 하는 것처럼 보인다는 피드백으로, 왕복은 한 번만 하고 그 자리에서
+	/// 두드리는 것으로 바꿨다. 총열 힌지는 전혀 건드리지 않는다.</summary>
 	private void UpdateOverheatTap(float tapPhaseProgress, int cycles)
 	{
-		float cycleProgress = tapPhaseProgress * cycles;
-		float cyclePhase = cycleProgress - Mathf.Floor(cycleProgress);
-		float tap = SnapEnvelope01(cyclePhase, 0.3f, 0.3f);
-		_rightHand.Position = _rightHandRestPosition + new Vector3(0f, OverheatTapUpDistance * tap, 0f);
+		float reach = SnapEnvelope01(tapPhaseProgress, 0.15f, 0.15f);
+		Vector3 reachTarget = _rightHandRestPosition + new Vector3(0f, OverheatTapUpDistance, -OverheatTapForwardDistance);
+		Vector3 basePosition = _rightHandRestPosition.Lerp(reachTarget, reach);
+
+		// 매끄러운 사인파를 기반으로 하되(SnapEnvelope01 사이클 나누기는
+		// 프레임 경계에서 씹히거나 1번처럼 보이는 문제가 있었다), 그대로 쓰면
+		// 오르내림이 너무 부드러워서 지수를 높여(knockSharpness) 대부분
+		// 쉬다가(0 근처) 순간적으로 확 튀어오르는 스냅감을 준다 — 곡선 자체는
+		// 여전히 매끄러운 하나의 함수라 사이클 경계에서 끊기거나 씹히는 문제가
+		// 없다. reach로 한 번 더 스케일해서 손이 다 뻗기/거두기 전(reach가
+		// 아직 작을 때)에는 두드림도 자연스럽게 약하게 시작/끝나게 한다.
+		const float KnockSharpness = 3f;
+		float raw = (1f - Mathf.Cos(tapPhaseProgress * Mathf.Tau * cycles)) * 0.5f;
+		float knock = Mathf.Pow(raw, KnockSharpness) * reach;
+		Vector3 knockOffset = new(0f, -OverheatTapKnockDistance * knock, 0f);
+
+		_rightHand.Position = basePosition + knockOffset;
 	}
 
 	/// <summary>ReloadShellPair(들려있는 셸)를 총열이 꺾인 각도만큼 같이 기울인다 —
