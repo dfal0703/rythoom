@@ -148,7 +148,7 @@ public partial class ShotgunViewModel : Node3D
 	/// 홀드 시간(PumpRiseShare/PumpFallShare 기준 baseline)은 거의 고정해두고
 	/// 당기고/미는 동작 자체의 재생 시간만 늘려서 넘긴다.</summary>
 	[Export] public float PumpRackSlideDistance = 0.09f;
-	[Export] public int PumpRackCycles = 1;w
+	[Export] public int PumpRackCycles = 1;
 	/// <summary>펌프 한 사이클 안에서 뒤로 당기는 동작의 몫(0~1) — 나머지
 	/// (1-이 값-PumpFallShare)는 "다 당긴 채 멈춰있는" 홀드 구간이다. 평소엔
 	/// 이 비율 그대로 재생되지만, 과열로 펌프 구간 전체 시간이 늘어나면
