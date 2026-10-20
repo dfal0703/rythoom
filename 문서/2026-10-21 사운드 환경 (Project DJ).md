@@ -25,12 +25,18 @@ powershell -ExecutionPolicy Bypass -File tools/install_project_dj.ps1
 
 ## 2. 곡 넣는 법 (샷건 음악 포함)
 
-1. **작곡 규칙**: wav, 첫 박이 파일 맨 앞(0초), 길이 = 마디 정수. BPM은 무기 BPM과 같게(샷건 50).
-   원곡과 무기 BPM이 다르면 시간 늘이기가 걸리지만 0.75~1.34배를 넘으면 음질이 나빠진다.
+1. **작곡 규칙**: wav, 마디 첫 박이 파일 맨 앞(0초), 길이 = 곡 마디 정수, 템포가 곡 내내 일정할 것
+   (Conductor는 고정 BPM 시계라 곡 템포가 흔들리면 뒤로 갈수록 박이 어긋난다). 곡 템포는 곡에
+   어울리게 정하고, **완성된 곡의 실제 BPM에 맞춰 무기 `Bpm`을 정한다.**
+   링 한 바퀴(Conductor 1박)가 4박 + 엇박 8칸이라 **링 1바퀴 = 곡 1마디**로 맞추려면
+   무기 `Bpm` = 곡 BPM ÷ 4 (예: 128 BPM → 32). 링을 더 빠르게 하려면 ÷2(링 1바퀴 = 반 마디) 등으로
+   고른다. 이때 `SourceBpm`도 같은 값으로 두면 시간 늘이기 없이 원속도로 재생된다.
+   곡의 실제 BPM은 AudioLab의 D(비트 감지)로 잰다.
 2. `audio/…/shotgun_theme.wav`에 넣는다. 임포트 압축은 PCM이어야 하며 프로젝트 기본값(`[importer_defaults]
    wav compress/mode=0`)으로 이미 맞춰져 있다(이미 만든 `.import`가 있으면 Compress/Mode를 Disabled로).
 3. `resources/music/shotgun_theme.tres` 생성(`MusicTrackResource`): `Id`, `Audio`(위 wav),
-   `SourceBpm`, `LoopBars`(0 = 파일 길이 전체를 한 바퀴로).
+   `SourceBpm`, `LoopBars`(0 = 파일 길이 전체를 한 바퀴로 — 0 권장. 1단위가 Conductor 4박, 샷건은
+   4.8초라 곡 마디로 세면 헷갈린다).
    **루프 길이와 파일 길이를 같게** 하는 게 가장 깨끗하다. 파일이 루프보다 길면 되감기 직전에 파일
    뒷부분이 겹쳐 들린다.
 4. `resources/weapons/shotgun.tres`의 `MusicTrackId = "shotgun_theme"`.
@@ -94,6 +100,10 @@ FX는 `AudioDirector.SetMusicFilter/SetMusicEcho` 등으로 열려 있다(재장
   일시정지 후 +13ms, 무기 교체(50→65→50BPM) ±16ms. 22초 구간에서 드리프트 없음.
 - **비트 감지(Beat This)**: 드럼이 있는 트랙은 박 33개를 1.2초 간격(50BPM)으로 정확히 잡았다.
   순수 사인 클릭은 못 잡고, 마디 첫 박(다운비트)은 느린 템포에서 불안정하다. 38초 곡에 약 8초.
+  실제 곡(141BPM 펑크 록, 195초)에서는 박 시각이 20ms 단위로 양자화되고 빠른 필인에서 박이 중복 감지되어
+  BPM이 142.9로 나왔다(온셋 신호를 박 격자에 접는 분석으로는 141.2). **AudioLab D의 BPM은 ±1% 수준의 대략값**이라
+  `Bpm`을 정할 만큼의 정밀도(±0.05)가 필요하면 별도 정밀 분석이 필요하다 — 고정 BPM 시계라서 0.1BPM 오차도
+  3분이면 박 위치가 ~140ms 밀린다.
 
 ## 6. 알려진 한계 / 확인 필요
 
