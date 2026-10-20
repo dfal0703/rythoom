@@ -19,6 +19,8 @@ public partial class AudioLab : Control
     private const string MusicDir = "res://resources/music/";
     private const string SelfTestArg = "selftest";
     private const string WeaponsArg = "weapons";
+    private const string TrackArg = "track=";
+    private const string LongArg = "long";
     private const string SelfTestTrack = "test_burst_50bpm";
 
     private Conductor _conductor = null!;
@@ -48,15 +50,24 @@ public partial class AudioLab : Control
         _director = GetNode<AudioDirector>("/root/AudioDirector");
         _settings = GetNode<SettingsManager>("/root/SettingsManager");
         _game = GetNode<GameManager>("/root/GameManager");
-        _game.TransitionTo(GameFlowState.Lobby);
+        _game.TransitionTo(GameFlowState.Combat);
 
         BuildUi();
         _trackIds = ListTrackIds();
         _selfTest = Array.IndexOf(OS.GetCmdlineUserArgs(), SelfTestArg) >= 0;
         if (_selfTest)
         {
-            _trackIndex = Math.Max(0, Array.IndexOf(_trackIds, SelfTestTrack));
-            _steps = Array.IndexOf(OS.GetCmdlineUserArgs(), WeaponsArg) >= 0 ? BuildWeaponSteps() : BuildSelfTestSteps();
+            string selfTestTrack = SelfTestTrack;
+            foreach (string arg in OS.GetCmdlineUserArgs())
+            {
+                if (arg.StartsWith(TrackArg, StringComparison.Ordinal))
+                    selfTestTrack = arg[TrackArg.Length..];
+            }
+            _trackIndex = Math.Max(0, Array.IndexOf(_trackIds, selfTestTrack));
+            string[] userArgs = OS.GetCmdlineUserArgs();
+            _steps = Array.IndexOf(userArgs, WeaponsArg) >= 0 ? BuildWeaponSteps()
+                : Array.IndexOf(userArgs, LongArg) >= 0 ? BuildLongSteps()
+                : BuildSelfTestSteps();
         }
         SelectTrack();
     }
@@ -124,6 +135,8 @@ public partial class AudioLab : Control
         _analysis = "";
         if (!_director.PrepareTrack(_trackIds[_trackIndex]))
             GD.Print($"[AudioLab] 곡을 올리지 못했습니다: {_trackIds[_trackIndex]}");
+        else
+            _bpm = _director.CurrentSourceBpm;
         if (wasPlaying)
             TogglePlay();
     }
@@ -252,6 +265,13 @@ public partial class AudioLab : Control
         (48.0, "play#2", PlayAtLabBpm),
         (54.0, "play#3 (restart without stop)", PlayAtLabBpm),
         (61.0, "stop", () => _conductor.Stop()),
+    };
+
+    // 곡 전체(인트로 + 첫 반복 되감기)를 끊김 없이 재생하는 시나리오 — 인트로 길이 + 여유까지 돈다.
+    private (double, string, Action)[] BuildLongSteps() => new (double, string, Action)[]
+    {
+        (0.0, "play (long)", PlayAtLabBpm),
+        (165.0, "stop", () => _conductor.Stop()),
     };
 
     // 무기를 바꿔 템포가 달라지는 흐름(시간 늘이기 + 리듬 재시작)을 밟는 시나리오.

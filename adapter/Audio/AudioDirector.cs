@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Security.Cryptography;
 using Godot;
 using Rythoom.Adapter.Autoload;
@@ -11,7 +12,7 @@ namespace Rythoom.Adapter.Audio;
 /// 무기 음악을 Project DJ로 재생하는 Autoload. 리듬 시계는 계속 Conductor가 기준이고,
 /// 이 클래스는 Conductor.Play/Stop에 맞춰 곡을 켜고 끄며 출력 지연·일시정지·루프를
 /// 맞춰준다. 곡이 없거나 확장이 없으면 아무것도 하지 않아 씬 기본 MusicPlayer 경로가
-/// 그대로 쓰인다.
+/// 그대로 쓰인다. 곡은 전투 상태에서만 재생한다(로비는 Metronome만).
 ///
 /// 맞추는 것(48kHz, 버퍼 48프레임에서 루프백 녹음으로 실측):
 /// - 시작 지연: SetMusic 호출 → 첫 박이 들리기까지 약 142ms(SettingsManager.AudioOffsetMs).
@@ -51,7 +52,9 @@ public partial class AudioDirector : Node
 
     private MusicTrackDefinition? _track;
     private string _title = "";
-    private double _loopSourceSeconds;
+    private double _firstWrapSourceSeconds;
+    private double _loopPeriodSourceSeconds;
+    private long _loopStartFrames;
     private double _appliedRatio = 1.0;
     private LoopSchedule? _loop;
 
@@ -69,6 +72,7 @@ public partial class AudioDirector : Node
     public bool PdjeAvailable => _bridge is not null && _bridge.PlayerReady;
     public bool HasTrack => _track is not null;
     public string CurrentTrackId => _track?.Id ?? "";
+    public double CurrentSourceBpm => _track?.SourceBpm ?? 0.0;
     public double LoopSeconds => _loop?.LoopSeconds ?? 0.0;
     public int LoopsStarted => _loop?.StartedLoops ?? 0;
     public bool IsMusicRunning => _running && _musicStarted;
@@ -161,9 +165,9 @@ public partial class AudioDirector : Node
             ClockMonitor.Update(conductorSeconds, AudioSeconds);
 
         double lookahead = _settings.AudioOffsetMs / 1000.0 + CueExtraLatencySeconds;
-        if (_loop.ShouldStartNextLoop(conductorSeconds, lookahead, out _))
+        if (_loop.ShouldWrap(conductorSeconds, lookahead, out _))
         {
-            _bridge.RestartFromBeginning();
+            _bridge.SeekToFrame(_loopStartFrames);
             _sinceLastCueSeconds = 0.0;
         }
     }
@@ -193,22 +197,33 @@ public partial class AudioDirector : Node
         }
 
         var track = resource.ToCore();
-        string title = $"{track.Id}_{ContentTag(wav)}";
-        if (!_bridge.IsMusicRegistered(title, track.Composer) && !RegisterFromResource(wav, title, track))
+        string title = $"{track.Id}_{ContentTag(wav)}_{track.SourceBpm.ToString("0.####", CultureInfo.InvariantCulture).Replace('.', 'p')}";
+        long registerStart = (long)Time.GetTicksMsec();
+        bool registered = _bridge.IsMusicRegistered(title, track.Composer);
+        if (!registered && !RegisterFromResource(wav, title, track))
             return false;
+        long loadStart = (long)Time.GetTicksMsec();
         if (!_bridge.LoadMusic(title, track.Composer, track.SourceBpm))
             return false;
+        long loadedAt = (long)Time.GetTicksMsec();
 
         _track = track;
         _title = title;
         _appliedRatio = 1.0;
-        _loopSourceSeconds = track.LoopBars > 0
+
+        double length = wav.GetLength();
+        double loopStart = Math.Clamp(track.LoopStartSeconds, 0.0, Math.Max(0.0, length - 1.0));
+        _loopStartFrames = (long)Math.Round(loopStart * PdjeBridge.SampleRate);
+        _loopPeriodSourceSeconds = track.LoopBars > 0
             ? track.LoopBars * MusicTempo.MeasureSeconds(track.SourceBpm)
-            : wav.GetLength();
+            : length - loopStart;
+        _firstWrapSourceSeconds = loopStart + _loopPeriodSourceSeconds;
+
         _conductor.ExternalMusic = true;
         _bridge.ActivateDevice();
         ApplyVolume();
-        GD.Print($"[AudioDirector] 곡 준비: {track.Id} (원곡 {track.SourceBpm} BPM, 루프 {_loopSourceSeconds:0.00}s)");
+        GD.Print($"[AudioDirector] 곡 준비: {track.Id} (길이 {length:0.00}s, 인트로 {loopStart:0.00}s, 반복 {_loopPeriodSourceSeconds:0.00}s)"
+            + $" — 등록 {(registered ? "생략(이미 있음)" : $"{loadStart - registerStart}ms")}, 로드 {loadedAt - loadStart}ms");
         return true;
     }
 
@@ -259,9 +274,13 @@ public partial class AudioDirector : Node
         return BeatGridAnalysis.Analyze(beats);
     }
 
+    /// <summary>무기 음악은 전투(포탈 입장 이후)에서만 튼다. 로비는 메트로놈만 쓰고, 곡은 미리
+    /// 올려만 둔다(입장 순간 곡을 읽느라 지연되지 않도록).</summary>
+    private bool MusicAllowed => _gameManager.CurrentState is GameFlowState.Combat or GameFlowState.WaveClear;
+
     private void OnConductorStarted()
     {
-        if (_track is null || !PdjeAvailable)
+        if (_track is null || !PdjeAvailable || !MusicAllowed)
             return;
 
         // Play가 정지 없이 다시 불리면 이전 재생 위치에서 이어지지 않도록 먼저 되감는다.
@@ -320,7 +339,7 @@ public partial class AudioDirector : Node
         bool conductorWasPlaying = _conductor.IsPlaying;
         PrepareForEquippedWeapon();
 
-        if (!conductorWasPlaying)
+        if (!conductorWasPlaying || !MusicAllowed)
             return;
 
         // 곡이나 템포가 바뀌면 박 0점을 다시 맞춰야 하므로 리듬을 처음부터 다시 시작한다.
@@ -362,7 +381,7 @@ public partial class AudioDirector : Node
             _bridge.SetTempo(bpm, _track.SourceBpm);
             _appliedRatio = ratio;
         }
-        _loop = new LoopSchedule(_loopSourceSeconds / ratio);
+        _loop = new LoopSchedule(_firstWrapSourceSeconds / ratio, _loopPeriodSourceSeconds / ratio);
     }
 
     private void ApplyVolume()
@@ -389,7 +408,7 @@ public partial class AudioDirector : Node
     }
 
     /// <summary>오디오 내용이 바뀌면 달라지는 짧은 태그 — 같은 ID의 곡을 다시 내보내도 새 곡으로
-    /// 등록되어 이전 DB 항목과 섞이지 않는다.</summary>
+    /// 등록되어 이전 DB 항목과 섞이지 않는다(곡 제목에는 SourceBpm도 붙어, BPM을 바꿔도 새로 등록된다).</summary>
     private static string ContentTag(AudioStreamWav wav)
     {
         string hash = Convert.ToHexString(MD5.HashData(wav.Data)).ToLowerInvariant()[..8];

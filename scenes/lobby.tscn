@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://adapter/Lobby/LobbyRoot.cs" id="1"]
 [ext_resource type="Script" path="res://adapter/Lobby/Entrance.cs" id="2"]
@@ -9,7 +9,6 @@
 [ext_resource type="Resource" path="res://resources/weapons/laser.tres" id="7"]
 [ext_resource type="Resource" path="res://resources/weapons/sniper.tres" id="8"]
 [ext_resource type="Resource" path="res://resources/weapons/melee.tres" id="9"]
-[ext_resource type="AudioStream" path="res://audio/placeholder_music.wav" id="11"]
 [ext_resource type="Script" path="res://adapter/Lobby/GuideMonster.cs" id="12"]
 
 [sub_resource type="BoxMesh" id="BoxMesh_1"]
@@ -87,10 +86,6 @@ Weapon = ExtResource("8")
 [node name="AltarMelee" parent="." instance=ExtResource("4")]
 position = Vector3(3.9, 0, -4.5)
 Weapon = ExtResource("9")
-
-[node name="MusicPlayer" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("11")
-bus = &"Music"
 
 [node name="Entrance" type="Area3D" parent="."]
 position = Vector3(0, 1.5, -12)

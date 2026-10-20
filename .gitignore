@@ -4,3 +4,5 @@
 
 # Project DJ Godot — 네이티브 바이너리가 수백 MB라 커밋하지 않는다(tools/install_project_dj.ps1로 설치)
 /addons/Project_DJ_Godot/
+# PDJE 확장이 실행할 때마다 프로젝트 루트에 쓰는 런타임 로그
+/logs/

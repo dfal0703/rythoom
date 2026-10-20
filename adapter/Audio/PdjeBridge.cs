@@ -82,6 +82,7 @@ public partial class PdjeBridge : Node
     private GodotObject? _engine;
     private GodotObject? _player;
     private GodotObject? _musicPanel;
+    private GodotObject? _editor;
     private GodotObject? _fxHandle;
     private GodotObject? _fxArgs;
     private long _manualMode;
@@ -165,37 +166,39 @@ public partial class PdjeBridge : Node
         if (IsMusicRegistered(title, composer))
             return true;
 
-        if (!_engine.Call("InitEditor", "rythoom", "none", _sandboxPath).AsBool())
+        var editor = OpenEditor();
+        if (editor is null)
             return Fail("InitEditor 실패");
 
-        try
-        {
-            var editor = _engine.Call("GetEditor").AsGodotObject();
-            if (editor is null)
-                return Fail("GetEditor 실패");
+        var musicArg = ClassDB.Instantiate("PDJE_EDITOR_ARG").AsGodotObject();
+        if (musicArg is null)
+            return Fail("PDJE_EDITOR_ARG를 만들 수 없습니다.");
 
-            if (!editor.Call("ConfigNewMusic", title, composer, wavPath, "0").AsBool())
-                return Fail($"곡 설정 실패: {wavPath}");
+        if (!editor.Call("ConfigNewMusic", title, composer, wavPath, "0").AsBool())
+            return Fail($"곡 설정 실패: {wavPath}");
 
-            var musicArg = ClassDB.Instantiate("PDJE_EDITOR_ARG").AsGodotObject();
-            if (musicArg is null)
-                return Fail("PDJE_EDITOR_ARG를 만들 수 없습니다.");
-            musicArg.Call("InitMusicArg", title, sourceBpm.ToString("0.###", CultureInfo.InvariantCulture), 0, 0, 4);
-            if (!editor.Call("AddLine", musicArg).AsBool())
-                return Fail("곡 BPM 행 추가 실패");
+        musicArg.Call("InitMusicArg", title, sourceBpm.ToString("R", CultureInfo.InvariantCulture), 0, 0, 4);
+        if (!editor.Call("AddLine", musicArg).AsBool())
+            return Fail("곡 BPM 행 추가 실패");
 
-            string renderMessage = editor.Call("render", "reg_" + title).AsString();
-            if (renderMessage != RenderCompleteMessage)
-                return Fail($"렌더 실패: {renderMessage}");
+        string renderMessage = editor.Call("render", "reg_" + title).AsString();
+        if (renderMessage != RenderCompleteMessage)
+            return Fail($"렌더 실패: {renderMessage}");
 
-            if (!editor.Call("pushToRootDB", title, composer).AsBool())
-                return Fail("루트 DB 등록 실패");
-            return true;
-        }
-        finally
-        {
-            _engine.Call("CloseEditor");
-        }
+        return editor.Call("pushToRootDB", title, composer).AsBool() || Fail("루트 DB 등록 실패");
+    }
+
+    /// <summary>편집기는 한 번 열면 프로세스 끝까지 열어 두고 재사용한다 — 닫았다가 다시 여는
+    /// InitEditor는 실패한다.</summary>
+    private GodotObject? OpenEditor()
+    {
+        if (_editor is not null)
+            return _editor;
+        if (_engine is null || !_engine.Call("InitEditor", "rythoom", "none", _sandboxPath).AsBool())
+            return null;
+
+        _editor = _engine.Call("GetEditor").AsGodotObject();
+        return _editor;
     }
 
     /// <summary>곡 하나를 패널에 올린다. 한 번에 한 곡만 올려둔다(이전 곡은 내림).</summary>
@@ -206,6 +209,9 @@ public partial class PdjeBridge : Node
 
         UnloadMusic();
         _musicPanel.Call("LoadMusic", title, composer, bpm);
+        // BPM은 곡 검색 필터라 등록값과 소수 자릿수까지 같아야 찾는다 — 못 찾으면 필터를 끄고(-1) 다시 찾는다.
+        if (!ContainsLoaded(title))
+            _musicPanel.Call("LoadMusic", title, composer, -1.0);
         if (!ContainsLoaded(title))
             return Fail($"LoadMusic 실패: {title}");
 
@@ -273,13 +279,13 @@ public partial class PdjeBridge : Node
         return _musicPanel.Call("SetMusic", LoadedTitle, true).AsBool();
     }
 
-    /// <summary>재생 중인 곡을 0 위치로 되감는다(루프 이음새). 호출부터 소리가 바뀌기까지
-    /// Play보다 약 4ms 더 걸린다(버퍼 48 기준).</summary>
-    public bool RestartFromBeginning()
+    /// <summary>재생 중인 곡의 위치를 frame(48kHz 프레임)으로 옮긴다 — 루프 이음새에 쓴다.
+    /// 옮긴 뒤에도 계속 재생된다. 호출부터 소리가 바뀌기까지 Play보다 약 4ms 더 걸린다(버퍼 48 기준).</summary>
+    public bool SeekToFrame(long frame)
     {
         if (!PlayerReady || _musicPanel is null || LoadedTitle == "")
             return false;
-        return _musicPanel.Call("CueMusic", LoadedTitle, "0").AsBool();
+        return _musicPanel.Call("CueMusic", LoadedTitle, frame.ToString(CultureInfo.InvariantCulture)).AsBool();
     }
 
     /// <summary>재생을 멈추고 위치를 유지한다. 끄는 지연과 다시 켜는 지연이 같아(각 약 142ms)
@@ -402,6 +408,10 @@ public partial class PdjeBridge : Node
             IsDeviceActive = false;
         }
 
+        if (_editor is not null)
+            _engine?.Call("CloseEditor");
+
+        _editor = null;
         _fxArgs = null;
         _fxHandle = null;
         _musicPanel = null;

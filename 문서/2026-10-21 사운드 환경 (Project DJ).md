@@ -6,6 +6,10 @@
 따라가며 맞춘다. 곡이 없거나 확장이 설치돼 있지 않으면 지금까지처럼 씬의 `MusicPlayer`가
 재생된다(게임은 항상 돌아간다).
 
+**현재 동작**: 로비(무기 선택 방)에는 BGM이 없고 **메트로놈**(링 꼭짓점마다 클릭, 링 한 바퀴의 첫 박만
+높은 음)만 난다. **샷건을 든 채 포탈로 입장하면** 전투가 시작되면서 샷건 곡이 **곡의 처음(인트로)부터**
+나오고, 인트로가 끝나면 반복 구간을 계속 돈다. 로비로 돌아갔다가 다시 입장해도 처음부터 시작한다.
+
 ## 1. 설치 / 갱신
 
 ```
@@ -34,13 +38,50 @@ powershell -ExecutionPolicy Bypass -File tools/install_project_dj.ps1
    곡의 실제 BPM은 AudioLab의 D(비트 감지)로 잰다.
 2. `audio/…/shotgun_theme.wav`에 넣는다. 임포트 압축은 PCM이어야 하며 프로젝트 기본값(`[importer_defaults]
    wav compress/mode=0`)으로 이미 맞춰져 있다(이미 만든 `.import`가 있으면 Compress/Mode를 Disabled로).
-3. `resources/music/shotgun_theme.tres` 생성(`MusicTrackResource`): `Id`, `Audio`(위 wav),
-   `SourceBpm`, `LoopBars`(0 = 파일 길이 전체를 한 바퀴로 — 0 권장. 1단위가 Conductor 4박, 샷건은
-   4.8초라 곡 마디로 세면 헷갈린다).
-   **루프 길이와 파일 길이를 같게** 하는 게 가장 깨끗하다. 파일이 루프보다 길면 되감기 직전에 파일
-   뒷부분이 겹쳐 들린다.
+3. `resources/music/shotgun_theme.tres` 생성(`MusicTrackResource`): `Id`, `Audio`(위 wav), `SourceBpm`,
+   `LoopStartSeconds`, `LoopBars`. 곡은 처음부터 **한 번** 재생되고, 파일 끝에 닿으면
+   `LoopStartSeconds` 위치로 되감겨 그 뒤로 **그 구간이 반복**된다(`LoopStartSeconds = 0`이면 처음부터
+   반복 — 인트로 없음). `LoopBars`는 0(= `LoopStartSeconds`부터 파일 끝까지) 권장 — 1단위가 Conductor
+   4박(샷건은 4.8초 이상)이라 곡 마디로 세면 헷갈린다. **파일 끝 = 반복 구간 끝**이어야 이음새가 깨끗하다.
 4. `resources/weapons/shotgun.tres`의 `MusicTrackId = "shotgun_theme"`.
 5. 개발 중 임시로 무기와 무관하게 강제: 실행 인자 `-- --music-track=<id>`.
+
+### 무기 BPM이 게임플레이에 주는 영향 (판정은 전부 박 길이 비례)
+
+슬롯 8칸 = 박 길이 ÷ 8, 판정창 최대 도달 오차 = 박 길이 ÷ 16 (`Perfect` 0.35배, `Great` 0.90배).
+
+| 항목 | **35.3 (÷4, 현재)** | 50 (이전) | 70.6 (÷2, 너무 어려움) |
+|---|---|---|---|
+| 링 한 바퀴 | 1.70s | 1.20s | 0.85s |
+| 슬롯 간격 | 212ms | 150ms | 106ms |
+| Perfect / Great | ±37 / ±96ms | ±26 / ±68ms | ±19 / ±48ms |
+| 우클릭 최소 홀드(0.7칸) | 149ms | 105ms | 74ms |
+| 풀차지(2박) | 3.4s | 2.4s | 1.7s |
+| 연속 슬롯 클릭 속도(산탄 난사 콤보 4연타) | 4.7/s | 6.7/s | 9.4/s |
+
+빡빡하거나 느슨하면 `PlayerCombat`의 `PerfectToleranceRatio`/`GreatToleranceRatio`(판정창 비율)와
+`MinHoldRatio`(0.7 → 1.4면 149ms)로 조정한다. 재장전/버프 지속은 초 단위라 BPM과 무관하다.
+
+이전 설계값 50(슬롯 150ms)의 체감을 곡과 맞게 얻으려면 곡 템포가 **100 BPM(÷2) 또는 200 BPM(÷4)**여야 한다
+(링 1바퀴 = 반 마디 또는 1마디). 141 BPM 곡은 그 사이라 ÷4(35.3)와 ÷2(70.6) 중 고를 수밖에 없다.
+
+### 곡 파일 만들기 (`tools/make_loop.py`)
+
+mp3는 인코더 패딩 때문에 첫 박/루프 위치가 밀리므로 wav로 변환해서 쓴다. 곡에서 첫 박(첫 타격)의 시각,
+정밀 BPM, 반복할 구간의 시작 박/마디 수를 정해 아래처럼 만든다 — 앞부분(첫 박 이전)을 자르고, 반복 구간
+끝을 "반복 시작 직전의 소리"와 크로스페이드해서 되감기는 지점의 파형이 끊김 없이 이어진다.
+
+```
+python tools/make_loop.py "음악/Relentless Rampage.wav" audio/music/shotgun_theme.wav     --bpm 141.195 --first-beat 0.144 --start-beat 228 --bars 32 --crossfade-beats 2 --intro
+```
+출력되는 `LoopStartSeconds`를 `.tres`에 적는다(현재 샷건 곡: 96.887292). 필요: numpy, soundfile.
+
+현재 샷건 곡(Suno "Relentless Rampage", 무료 플랜 생성 — 상업 이용 불가): 실제 템포 141.195 BPM
+(무기 `Bpm` = 35.29875 = ÷4, 링 1바퀴 = 1마디, `SourceBpm` 동일. ÷2인 70.5975는 슬롯 106ms라 너무 어려워
+되돌렸다. 곡과 박이 맞는 값은 ÷2/÷4뿐이고, 값을 바꿀 땐 곡 BPM의 정확한 배수여야 한다 — 예를 들어 70.0이면
+링이 곡보다 0.85% 느려 인트로 끝(97초)에 박이 ~0.8초 어긋난다), 원곡 앞 144ms(클릭 + 무음) 제거, 파일은
+원곡 0.144~151.424초(151.28초, 29MB)이고 인트로 0~96.89초 + 반복 96.89~151.28초(32마디, 54.4초).
+반복 구간 후보를 다시 고르려면 `--start-beat`/`--bars`를 바꿔 다시 만든다.
 
 처음 쓰는 곡은 루트 DB(`user://pdje/rootdb`)에 한 번 등록(렌더)한다. 오디오 내용이 바뀌면 새 곡으로
 다시 등록되므로 같은 ID로 다시 내보내도 된다.
@@ -72,9 +113,11 @@ powershell -ExecutionPolicy Bypass -File tools/install_project_dj.ps1
 | `core/Audio/` | 순수 로직: `MusicTrackDefinition`, `MusicTempo`(배율), `LoopSchedule`, `AudioClockMonitor`(드리프트), `BeatGridAnalysis` |
 | `adapter/Audio/PdjeBridge.cs` | 확장 호출을 전부 가둔 래퍼(문자열 `Call`, FX ID는 `EnumWrapper` 상수 이름으로 조회). 확장이 없으면 모두 조용히 false |
 | `adapter/Audio/AudioDirector.cs` | Autoload. Conductor 시작/정지·무기 교체·설정 변경에 맞춰 곡을 켜고 끄고, 지연·일시정지·루프를 맞춘다 |
+| `adapter/Audio/Metronome.cs` | 로비 메트로놈(코드로 합성한 클릭, 출력 지연 보정) |
 | `adapter/Audio/AudioLab.cs` | 개발용 점검 씬 |
 | `adapter/Resources/MusicTrackResource.cs` | `resources/music/{id}.tres` |
 | `Conductor.cs` | `PlaybackStarted/Stopped`, `ExternalMusic`, `DelayStart`, `LiveSongPositionSeconds` 추가 |
+| `LobbyRoot.cs` / `lobby.tscn` | 로비 BGM 제거(메트로놈만), `AudioDirector`는 전투 상태에서만 곡 재생 |
 | `SettingsManager.cs` | `AudioOffsetMs`(기본 142) 저장 |
 
 FX는 `AudioDirector.SetMusicFilter/SetMusicEcho` 등으로 열려 있다(재장전/차지에 연결하는 건 곡이
@@ -96,6 +139,14 @@ FX는 `AudioDirector.SetMusicFilter/SetMusicEcho` 등으로 열려 있다(재장
   정지 상태에서도 적용된다.
 - **필터**: `HLswitch` 0 = 하이패스, 1 = 로우패스. 500Hz 로우패스/3000Hz 하이패스에서 1kHz 톤이 완전히 사라지고,
   끄면 복귀한다.
+- **곡 중간으로 이동**: `CueMusic(title, "<48kHz 프레임>")`은 그 위치로 옮기고 이어서 재생한다(인트로 +
+  반복 구조의 되감기에 쓴다). 호출 후 약 149ms에 바뀐다.
+- **편집기(InitEditor)는 한 번 열면 계속 열어 둔다**: 닫았다가 다시 열면 실패한다. 첫 부팅 시 곡 등록
+  (렌더)은 151초 곡에 약 1.9초, 이후에는 DB에 있어 곡 로드만 약 60~100ms.
+- **로비 메트로놈**: Godot 오디오 경로라 `GetOutputLatency`(10ms)만 보정하면 박보다 ~45ms 늦게 들린다(WASAPI
+  공유 모드 실제 지연) → 장치 지연 40ms를 더해 박과 −0.4ms로 맞췄다.
+- **실제 곡 재생 검증**(곡 파일과의 상호상관): 전투 입장 0.7초 뒤 시작, 시작/재입장 모두 곡의 처음부터 ±11ms로
+  리듬 시계에 맞음. 151.28초에 인트로가 끝나고 반복 시작점으로 돌아가 이후 −3.3ms로 계속 맞음.
 - **최종 오차**(리듬 시계 대비 들린 박): 시작/재시작 +1.7/+0.1/−1.2ms, 루프 이음새 ±10ms,
   일시정지 후 +13ms, 무기 교체(50→65→50BPM) ±16ms. 22초 구간에서 드리프트 없음.
 - **비트 감지(Beat This)**: 드럼이 있는 트랙은 박 33개를 1.2초 간격(50BPM)으로 정확히 잡았다.
@@ -113,4 +164,7 @@ FX는 `AudioDirector.SetMusicFilter/SetMusicEcho` 등으로 열려 있다(재장
   한 번 들릴 수 있다. 곡을 무기 BPM으로 직접 작곡하면 해당 없음.
 - 에코(`EchoBps/EchoDryWet/EchoFeedback`) 인자의 청감은 확인하지 않았다 — AudioLab(E)에서 귀로 확인.
 - 출력 장치를 재생 중에 바꾸는 경우(헤드셋 연결/해제), 내보낸 빌드, Linux/macOS는 미검증.
+- 곡의 앞부분 약 15초는 조용한 빌드업이라 전투 입장 직후 한동안 음량이 작다(의도: 곡의 처음부터).
+  바로 강하게 시작하길 원하면 `--intro`를 빼고 반복 구간만 쓴다.
+- 검증은 루프백 녹음이라 실제로 소리가 난다. 테스트용 소리는 자동화 시에도 사용자 스피커로 나간다.
 - 효과음(SFX)은 전혀 없다. 샷건 SFX는 `SFX_Weapon` 버스에 붙이면 된다.
