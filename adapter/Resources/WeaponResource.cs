@@ -24,8 +24,11 @@ public partial class WeaponResource : Resource
     [Export] public int MaxAmmo { get; set; } = 0;
     [Export] public double ReloadSeconds { get; set; } = 0.0;
     [Export(PropertyHint.MultilineText)] public string TraitDescription { get; set; } = "";
+    /// <summary>resources/music/{id}.tres의 곡 ID. 비우면 씬 기본 음악을 쓴다.</summary>
+    [Export] public string MusicTrackId { get; set; } = "";
 
     public WeaponDefinition ToCore() => new(
         Id, DisplayName, Kind, Bpm, BaseDamage, PelletCount, SpreadDegrees,
-        ChargeDamageMultiplier, ChargePelletCountMultiplier, MaxAmmo, ReloadSeconds, TraitDescription);
+        ChargeDamageMultiplier, ChargePelletCountMultiplier, MaxAmmo, ReloadSeconds, TraitDescription,
+        MusicTrackId);
 }

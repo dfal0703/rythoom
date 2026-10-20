@@ -1,0 +1,106 @@
+# 사운드 환경 (Project DJ Godot)
+
+샷건 음악을 만들기 전에 곡을 넣으면 바로 박에 맞춰 나오도록 준비한 오디오 환경이다.
+에셋은 [Project DJ Godot](https://store.godotengine.org/asset/rrop/project-dj-godot/)
+(C++ GDExtension, LGPL-2.1). **리듬 시계는 계속 `Conductor`가 기준**이고, 음악은 그 시계를
+따라가며 맞춘다. 곡이 없거나 확장이 설치돼 있지 않으면 지금까지처럼 씬의 `MusicPlayer`가
+재생된다(게임은 항상 돌아간다).
+
+## 1. 설치 / 갱신
+
+```
+powershell -ExecutionPolicy Bypass -File tools/install_project_dj.ps1
+```
+
+- 필요: git, git-lfs, 7-Zip. **Godot 에디터를 먼저 닫을 것**(DLL이 잠긴다).
+- Windows 바이너리와 비트 감지 모델(`onnx_models`)만 받는다(약 230MB). Linux/macOS는 미설치.
+- 에셋 제작자 서버(`pdje.uk`)에서 LFS 객체를 받는다. 커밋은 스크립트 안 `$Commit`에 고정
+  (PDJE 0.9.4 / wrapper 0.9.3). 스토어 페이지는 0.9.2(unstable 표기)지만 실제로는 이 버전을 쓴다.
+- `addons/Project_DJ_Godot/`는 `.gitignore`에 들어 있다. 새 PC에서는 위 스크립트를 한 번 실행.
+- 설치/`project.godot` 변경 후에는 **에디터를 다시 열어야** 한다(열린 에디터가 옛 설정을 들고 있다가
+  덮어쓸 수 있다).
+- 같은 프로젝트를 에디터로 열어 둔 채 헤드리스 Godot를 띄우면 확장 DLL 충돌이 난다. 자동 검증은
+  프로젝트 복사본에서 돌릴 것.
+- 배포 시 LGPL-2.1 고지 필요, 내보내기에는 `.gdextension`/DLL/onnx 포함 확인 필요(미검증).
+
+## 2. 곡 넣는 법 (샷건 음악 포함)
+
+1. **작곡 규칙**: wav, 첫 박이 파일 맨 앞(0초), 길이 = 마디 정수. BPM은 무기 BPM과 같게(샷건 50).
+   원곡과 무기 BPM이 다르면 시간 늘이기가 걸리지만 0.75~1.34배를 넘으면 음질이 나빠진다.
+2. `audio/…/shotgun_theme.wav`에 넣는다. 임포트 압축은 PCM이어야 하며 프로젝트 기본값(`[importer_defaults]
+   wav compress/mode=0`)으로 이미 맞춰져 있다(이미 만든 `.import`가 있으면 Compress/Mode를 Disabled로).
+3. `resources/music/shotgun_theme.tres` 생성(`MusicTrackResource`): `Id`, `Audio`(위 wav),
+   `SourceBpm`, `LoopBars`(0 = 파일 길이 전체를 한 바퀴로).
+   **루프 길이와 파일 길이를 같게** 하는 게 가장 깨끗하다. 파일이 루프보다 길면 되감기 직전에 파일
+   뒷부분이 겹쳐 들린다.
+4. `resources/weapons/shotgun.tres`의 `MusicTrackId = "shotgun_theme"`.
+5. 개발 중 임시로 무기와 무관하게 강제: 실행 인자 `-- --music-track=<id>`.
+
+처음 쓰는 곡은 루트 DB(`user://pdje/rootdb`)에 한 번 등록(렌더)한다. 오디오 내용이 바뀌면 새 곡으로
+다시 등록되므로 같은 ID로 다시 내보내도 된다.
+
+## 3. AudioLab (귀로 확인하는 곳)
+
+`scenes/dev/audio_lab.tscn`을 에디터에서 F6. 박 깜빡임(주황 = 마디 첫 박)과 소리가 맞는지 본다.
+
+| 키 | 동작 |
+|---|---|
+| Space | 재생/정지 |
+| Tab | 곡 변경 (`resources/music/*.tres`) |
+| `[` `]` | BPM ∓5 (시간 늘이기 + 리듬 재시작) |
+| F | 필터 순환: 끔 → 로우패스 500Hz → 하이패스 3000Hz |
+| E | 에코 |
+| `,` `.` | 지연 보정 ∓10ms (소리가 늦으면 값을 키운다) |
+| `-` `=` | 음악 볼륨 |
+| D | 비트 감지 분석(수 초 멈춤) — BPM, 첫 박 위치, 박 규칙성 |
+| R / Ctrl+S | 보정 초기화 / 설정 저장 |
+| Esc | 게임과 같은 일시정지 메뉴 |
+
+`-- selftest [weapons]`를 붙이면 같은 흐름을 자동으로 돌며 `EVT`/`SYNC` 로그를 남긴다
+(일시정지·필터·재시작·무기 교체). 루프백 녹음과 대조하는 검증용.
+
+## 4. 구조
+
+| 파일 | 역할 |
+|---|---|
+| `core/Audio/` | 순수 로직: `MusicTrackDefinition`, `MusicTempo`(배율), `LoopSchedule`, `AudioClockMonitor`(드리프트), `BeatGridAnalysis` |
+| `adapter/Audio/PdjeBridge.cs` | 확장 호출을 전부 가둔 래퍼(문자열 `Call`, FX ID는 `EnumWrapper` 상수 이름으로 조회). 확장이 없으면 모두 조용히 false |
+| `adapter/Audio/AudioDirector.cs` | Autoload. Conductor 시작/정지·무기 교체·설정 변경에 맞춰 곡을 켜고 끄고, 지연·일시정지·루프를 맞춘다 |
+| `adapter/Audio/AudioLab.cs` | 개발용 점검 씬 |
+| `adapter/Resources/MusicTrackResource.cs` | `resources/music/{id}.tres` |
+| `Conductor.cs` | `PlaybackStarted/Stopped`, `ExternalMusic`, `DelayStart`, `LiveSongPositionSeconds` 추가 |
+| `SettingsManager.cs` | `AudioOffsetMs`(기본 142) 저장 |
+
+FX는 `AudioDirector.SetMusicFilter/SetMusicEcho` 등으로 열려 있다(재장전/차지에 연결하는 건 곡이
+생긴 뒤에). 버스에는 `SFX_Weapon/SFX_Enemy/SFX_UI`(→ `SFX`)를 추가해 두었고 아직 쓰는 곳은 없다.
+
+## 5. 실측으로 확인한 동작 (WASAPI 루프백 녹음, 버스트 톤 트랙)
+
+- **Godot 오디오 버스를 거치지 않는다.** 같은 환경에서 `AudioStreamPlayer`의 버스 피크는 −16dB,
+  PDJE는 −200dB(무음)였다. 그래서 `Music` 버스 슬라이더와 `GetTree().Paused`가 먹지 않는다 →
+  볼륨은 `VOL` FX(`VolPower` = 선형 배율, 0.5 → 진폭 0.51배), 일시정지는 직접 처리.
+- **호출 → 소리 지연**: 버퍼 48프레임에서 `SetMusic` 약 142ms(편차 ±2), `CueMusic`(되감기) 142~150ms.
+  버퍼 480이면 시작 150ms지만 Cue가 152~194ms로 흔들려 루프 위치가 무작위가 된다 → **버퍼는 48 유지**.
+  이 지연만큼 Conductor 0점을 뒤로 미룬다(`DelayStart`).
+- **일시정지**: `SetMusic(false/true)`는 끄는 지연과 켜는 지연이 같아 위치가 이어진다.
+  `Deactivate/Activate`는 재개가 ~40ms 빨라서 일시정지마다 어긋남이 쌓인다 → 쓰지 않는다.
+- **시작 직후 `CueMusic` 금지**: 앞 ~90ms가 두 번 재생된다. 방금 로드한 곡은 이미 0 위치다.
+  멈춘 상태의 Cue는 소리 없이 되감기만 한다(`Stop()` = 끄고 되감기).
+- **시간 늘이기**: `ChangeBpm(title, target, origin)` = 배속 `target/origin`(절대 지정, 누적 안 됨).
+  정지 상태에서도 적용된다.
+- **필터**: `HLswitch` 0 = 하이패스, 1 = 로우패스. 500Hz 로우패스/3000Hz 하이패스에서 1kHz 톤이 완전히 사라지고,
+  끄면 복귀한다.
+- **최종 오차**(리듬 시계 대비 들린 박): 시작/재시작 +1.7/+0.1/−1.2ms, 루프 이음새 ±10ms,
+  일시정지 후 +13ms, 무기 교체(50→65→50BPM) ±16ms. 22초 구간에서 드리프트 없음.
+- **비트 감지(Beat This)**: 드럼이 있는 트랙은 박 33개를 1.2초 간격(50BPM)으로 정확히 잡았다.
+  순수 사인 클릭은 못 잡고, 마디 첫 박(다운비트)은 느린 템포에서 불안정하다. 38초 곡에 약 8초.
+
+## 6. 알려진 한계 / 확인 필요
+
+- 오디오 지연 보정(`AudioOffsetMs`)을 조정하는 옵션 UI가 없다(AudioLab에서 조정 후 Ctrl+S).
+  기기마다 지연이 다를 수 있다.
+- 시간 늘이기를 쓰면 박마다 ~3.5ms 쌓였다 마디마다 되돌아오는 톱니(±8ms)가 있고, 시작 직전 앞선 조각이
+  한 번 들릴 수 있다. 곡을 무기 BPM으로 직접 작곡하면 해당 없음.
+- 에코(`EchoBps/EchoDryWet/EchoFeedback`) 인자의 청감은 확인하지 않았다 — AudioLab(E)에서 귀로 확인.
+- 출력 장치를 재생 중에 바꾸는 경우(헤드셋 연결/해제), 내보낸 빌드, Linux/macOS는 미검증.
+- 효과음(SFX)은 전혀 없다. 샷건 SFX는 `SFX_Weapon` 버스에 붙이면 된다.

@@ -13,8 +13,9 @@
 - [ ] **WaveScheduler 채우기** — `core/Waves/WaveScheduler.cs`가 빈 스캐폴딩. 웨이브
       구성(단계, 몬스터 조합, 타이밍)이 확정되면 `EnemySpawner`/`LegionEnemySpawner`
       하드코딩 타이밍을 여기로 이전.
-- [ ] **BGM 트랙 할당** — 로비(`LobbyRoot.cs`)와 배틀(`CombatSession.cs`) 둘 다 오디오
-      없이 리듬만 자체 진행 중. 곡 데이터 붙이면 `Conductor` 싱크 확인 필요.
+- [ ] **BGM 트랙 할당** — 사운드 환경(Project DJ)은 준비 완료. 샷건 곡을 작곡한 뒤
+      `resources/music/<id>.tres` + `shotgun.tres`의 `MusicTrackId`만 채우면 된다. 방법과
+      실측 수치는 `문서/2026-10-21 사운드 환경 (Project DJ).md`. 다른 무기 곡도 같은 방식.
 - [x] **샷건 3D 모델 제작** — `scenes/shotgun_model.tscn`(공용, 저폴리 Box/CylinderMesh
       조립)로 분리해서 1인칭 뷰모델(`ShotgunViewModel.cs`)과 로비 제단(`Altar.cs`) 양쪽에서
       재사용. 1인칭은 장착 무기가 샷건일 때만 보이고 그 외엔 `HandOrbs` 구체로 되돌아감,
@@ -144,6 +145,11 @@ MuzzlePoint+왼손을 자식으로 묶은 회전축)를 `ShotgunViewModel`이 �
 - [ ] **몹 상한 100 + 오라 렌더 최적화 실측** — 대량 스폰 시 프레임 드랍 확인.
 - [ ] **SkillDescriptions.cs 무기별 콤보 문구** — 산탄총 4종만 채워져 있음. 레이저/저격/
       근접이 실장되면 F1 가이드용 설명도 같이 채워야 함.
+
+- [ ] **사운드 환경 후속** — (1) 오디오 지연 보정(`AudioOffsetMs`) 옵션 UI 연결, (2) 실제 곡으로
+      AudioLab에서 귀로 싱크 확인(기본값 142ms는 이 PC 실측), (3) 재장전/차지/과열에 음악 FX
+      (필터/에코) 연결 — `AudioDirector.SetMusicFilter` 등 준비됨, (4) 효과음 전무 — 샷건 SFX를
+      `SFX_Weapon` 버스로, (5) 내보내기 빌드에서 확장/DLL/onnx 포함 확인.
 
 ## 기획 확장 (미확정, 논의 필요)
 

@@ -1,3 +1,6 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Project DJ Godot — 네이티브 바이너리가 수백 MB라 커밋하지 않는다(tools/install_project_dj.ps1로 설치)
+/addons/Project_DJ_Godot/

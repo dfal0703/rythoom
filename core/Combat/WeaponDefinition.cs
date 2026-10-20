@@ -11,7 +11,10 @@ namespace Rythoom.Core.Combat;
 /// ChargePelletCountMultiplier는 우클릭 차지 공격(롱노트)에 적용하는 배율.
 ///
 /// MaxAmmo/ReloadSeconds도 산탄총에서만 쓴다. MaxAmmo가 0이면 그 무기는 탄약
-/// 시스템을 안 쓴다는 뜻(SkillCaster가 Kind==Shotgun일 때만 AmmoMagazine을 소비).</summary>
+/// 시스템을 안 쓴다는 뜻(SkillCaster가 Kind==Shotgun일 때만 AmmoMagazine을 소비).
+///
+/// MusicTrackId는 resources/music/{id}.tres의 곡 — 비어 있으면 이 무기는 씬에 붙은
+/// 기본 MusicPlayer(Godot 오디오)로 재생한다.</summary>
 public sealed record WeaponDefinition(
     string Id,
     string DisplayName,
@@ -24,5 +27,6 @@ public sealed record WeaponDefinition(
     double ChargePelletCountMultiplier,
     int MaxAmmo,
     double ReloadSeconds,
-    string TraitDescription
+    string TraitDescription,
+    string MusicTrackId = ""
 );

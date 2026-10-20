@@ -24,6 +24,12 @@ public partial class SettingsManager : Node
     /// <summary>FpsController.MouseSensitivity(기본 감도)에 곱해지는 배율. 1.0 = 100%.</summary>
     public float MouseSensitivity { get; private set; } = 1.0f;
 
+    /// <summary>Project DJ 음악을 틀라고 호출한 시점부터 실제로 들리기까지의 지연(ms) —
+    /// 버퍼 48프레임 기준 실측 약 142. AudioDirector가 이만큼 리듬의 0점을 미뤄서
+    /// 화면의 박과 들리는 박을 맞춘다. 장치마다 다르므로 사용자가 조정할 수 있다.</summary>
+    public const int DefaultAudioOffsetMs = 142;
+    public int AudioOffsetMs { get; private set; } = DefaultAudioOffsetMs;
+
     [Signal]
     public delegate void SettingsChangedEventHandler();
 
@@ -74,6 +80,12 @@ public partial class SettingsManager : Node
         EmitSignal(SignalName.SettingsChanged);
     }
 
+    public void SetAudioOffsetMs(int milliseconds)
+    {
+        AudioOffsetMs = Mathf.Clamp(milliseconds, 0, 500);
+        EmitSignal(SignalName.SettingsChanged);
+    }
+
     public void ResetToDefaults()
     {
         MasterVolume = 1.0f;
@@ -82,6 +94,7 @@ public partial class SettingsManager : Node
         Fullscreen = false;
         VSync = true;
         MouseSensitivity = 1.0f;
+        AudioOffsetMs = DefaultAudioOffsetMs;
         Apply();
         EmitSignal(SignalName.SettingsChanged);
     }
@@ -95,6 +108,7 @@ public partial class SettingsManager : Node
         cfg.SetValue(Section, "fullscreen", Fullscreen);
         cfg.SetValue(Section, "vsync", VSync);
         cfg.SetValue(Section, "mouse_sensitivity", MouseSensitivity);
+        cfg.SetValue(Section, "audio_offset_ms", AudioOffsetMs);
 
         var err = cfg.Save(SettingsPath);
         if (err != Error.Ok)
@@ -113,6 +127,7 @@ public partial class SettingsManager : Node
         Fullscreen = cfg.GetValue(Section, "fullscreen", Fullscreen).AsBool();
         VSync = cfg.GetValue(Section, "vsync", VSync).AsBool();
         MouseSensitivity = cfg.GetValue(Section, "mouse_sensitivity", MouseSensitivity).AsSingle();
+        AudioOffsetMs = Mathf.Clamp(cfg.GetValue(Section, "audio_offset_ms", AudioOffsetMs).AsInt32(), 0, 500);
     }
 
     private void Apply()

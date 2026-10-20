@@ -1,3 +1,4 @@
+using System;
 using Godot;
 using Rythoom.Core.Rhythm;
 
@@ -28,10 +29,24 @@ public partial class Conductor : Node
     [Signal]
     public delegate void MeasureTailEventHandler();
 
+    /// <summary>Play()/Stop()이 끝난 직후 한 번 발신 — AudioDirector처럼 리듬 시작에
+    /// 맞춰 별도 음악을 틀고 끄는 쪽이 구독한다.</summary>
+    [Signal]
+    public delegate void PlaybackStartedEventHandler();
+
+    [Signal]
+    public delegate void PlaybackStoppedEventHandler();
+
     /// <summary>있으면 Play()/Stop()에 맞춰 같이 재생/정지되는 배경음악. 없어도(null)
     /// 리듬 진행 자체에는 영향 없음 — 순수 부가 효과.</summary>
     [Export] public AudioStreamPlayer? MusicPlayer;
     [Export] public double Bpm = 30.0;
+
+    /// <summary>true면 AudioDirector가 다른 경로(Project DJ)로 음악을 직접 틀므로
+    /// Play()가 MusicPlayer를 건드리지 않는다.</summary>
+    public bool ExternalMusic { get; set; }
+
+    public bool IsPlaying => _isPlaying;
 
     private ConductorCore _core = null!;
     private double _lastMeasureLabel;
@@ -41,6 +56,14 @@ public partial class Conductor : Node
     private double _pauseStartSeconds;
 
     public double SongPositionSeconds { get; private set; }
+
+    /// <summary>호출 시점의 정확한 곡 위치 — SongPositionSeconds는 물리 틱(60Hz)마다만
+    /// 갱신되므로 프레임 단위로 정밀한 타이밍이 필요한 쪽(오디오 루프 예약)이 쓴다.
+    /// 일시정지 중이거나 재개 보정이 아직 적용되기 전에는 마지막 갱신 값을 돌려준다.</summary>
+    public double LiveSongPositionSeconds =>
+        _isPlaying && !_wasPaused && !GetTree().Paused
+            ? Math.Max(0.0, NowSeconds() - _startSeconds)
+            : SongPositionSeconds;
 
     public override void _Ready()
     {
@@ -54,16 +77,30 @@ public partial class Conductor : Node
     /// 있으면 같이 재생하지만, 스트림이 없거나 재생에 실패해도 리듬은 무관하게 돈다.</summary>
     public void Play()
     {
-        MusicPlayer?.Play();
+        if (!ExternalMusic)
+            MusicPlayer?.Play();
         _startSeconds = NowSeconds();
         _lastMeasureLabel = 0.0;
+        SongPositionSeconds = 0.0;
         _isPlaying = true;
+        EmitSignal(SignalName.PlaybackStarted);
     }
 
     public void Stop()
     {
         MusicPlayer?.Stop();
+        bool wasPlaying = _isPlaying;
         _isPlaying = false;
+        if (wasPlaying)
+            EmitSignal(SignalName.PlaybackStopped);
+    }
+
+    /// <summary>리듬의 0점을 seconds만큼 뒤로 미룬다. 출력 장치 지연 때문에 음악이 호출
+    /// 시점보다 늦게 들릴 때, 화면의 박과 들리는 박이 같아지도록 맞추는 데 쓴다 — 미룬
+    /// 구간 동안 SongPositionSeconds는 0에 머문다.</summary>
+    public void DelayStart(double seconds)
+    {
+        _startSeconds += seconds;
     }
 
     public void SetBpm(double bpm)
@@ -107,7 +144,7 @@ public partial class Conductor : Node
         if (!_isPlaying)
             return;
 
-        SongPositionSeconds = NowSeconds() - _startSeconds;
+        SongPositionSeconds = Math.Max(0.0, NowSeconds() - _startSeconds);
 
         double measureLabel = GetMeasureLabel();
         if (_lastMeasureLabel < MeasureTailLabel && measureLabel >= MeasureTailLabel)
