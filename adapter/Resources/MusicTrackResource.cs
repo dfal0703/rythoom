@@ -19,6 +19,8 @@ public partial class MusicTrackResource : Resource
     [Export] public double SourceBpm { get; set; } = 60.0;
     [Export] public int LoopBars { get; set; } = 0;
     [Export] public double LoopStartSeconds { get; set; } = 0.0;
+    /// <summary>링 0번 박이 파일의 몇 초에 놓이는지(tools/make_loop.py가 알려준다).</summary>
+    [Export] public double BeatZeroSeconds { get; set; } = 0.0;
 
-    public MusicTrackDefinition ToCore() => new(Id, Composer, SourceBpm, LoopBars, LoopStartSeconds);
+    public MusicTrackDefinition ToCore() => new(Id, Composer, SourceBpm, LoopBars, LoopStartSeconds, BeatZeroSeconds);
 }

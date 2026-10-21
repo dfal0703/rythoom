@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://3nmjqgrt3hw6"
+path="res://.godot/imported/Relentless Rampage 175.wav-64b2044000d53261f3ebec9e60b96e39.sample"
+
+[deps]
+
+source_file="res://음악/Relentless Rampage 175.wav"
+dest_files=["res://.godot/imported/Relentless Rampage 175.wav-64b2044000d53261f3ebec9e60b96e39.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=0

@@ -52,6 +52,7 @@ public partial class AudioDirector : Node
 
     private MusicTrackDefinition? _track;
     private string _title = "";
+    private double _beatZeroSourceSeconds;
     private double _firstWrapSourceSeconds;
     private double _loopPeriodSourceSeconds;
     private long _loopStartFrames;
@@ -217,12 +218,14 @@ public partial class AudioDirector : Node
         _loopPeriodSourceSeconds = track.LoopBars > 0
             ? track.LoopBars * MusicTempo.MeasureSeconds(track.SourceBpm)
             : length - loopStart;
-        _firstWrapSourceSeconds = loopStart + _loopPeriodSourceSeconds;
+        _beatZeroSourceSeconds = Math.Clamp(track.BeatZeroSeconds, 0.0, loopStart + _loopPeriodSourceSeconds);
+        // 리듬 시계는 링 0번 박(파일의 BeatZeroSeconds)에서 시작하므로 첫 되감기는 그만큼 일찍 온다.
+        _firstWrapSourceSeconds = loopStart + _loopPeriodSourceSeconds - _beatZeroSourceSeconds;
 
         _conductor.ExternalMusic = true;
         _bridge.ActivateDevice();
         ApplyVolume();
-        GD.Print($"[AudioDirector] 곡 준비: {track.Id} (길이 {length:0.00}s, 인트로 {loopStart:0.00}s, 반복 {_loopPeriodSourceSeconds:0.00}s)"
+        GD.Print($"[AudioDirector] 곡 준비: {track.Id} (길이 {length:0.00}s, 인트로 {loopStart:0.00}s, 반복 {_loopPeriodSourceSeconds:0.00}s, 링 0번 박 {_beatZeroSourceSeconds * 1000:0}ms)"
             + $" — 등록 {(registered ? "생략(이미 있음)" : $"{loadStart - registerStart}ms")}, 로드 {loadedAt - loadStart}ms");
         return true;
     }
@@ -294,7 +297,7 @@ public partial class AudioDirector : Node
             _bridge.ActivateDevice();
         }
 
-        _conductor.DelayStart(wait + _settings.AudioOffsetMs / 1000.0);
+        _conductor.DelayStart(wait + _settings.AudioOffsetMs / 1000.0 + _beatZeroSourceSeconds / _appliedRatio);
         ClockMonitor.Reset();
         _pendingStartUsec = (long)Time.GetTicksUsec() + (long)(wait * 1_000_000.0);
         _musicStarted = false;
