@@ -41,7 +41,7 @@ public static class ItemEffects
     public static double ExecuteFraction(int level) => ExecuteFractionPerLevel * level;
 
     // 가시 — 접촉 피해를 준 몬스터에게 되돌려주는 고정 피해.
-    public const double ThornsDamagePerLevel = 8.0;
+    public const double ThornsDamagePerLevel = 20.0;
     public static double ThornsDamage(int level) => ThornsDamagePerLevel * level;
 
     // 부활 — 단계가 남은 부활 횟수다. 부활하면 최대 체력의 일부로 되살아나고 잠시 무적이며, 주변
@@ -97,7 +97,7 @@ public static class ItemEffects
     public static int MagazineBonus(int level) => MagazineBonusPerLevel * level;
 
     /// <summary>산탄 개수 — 단계당 한 번에 나가는 펠릿이 이만큼 는다(개당 피해는 그대로).</summary>
-    public const int PelletBonusPerLevel = 1;
+    public const int PelletBonusPerLevel = 3;
     public static int PelletBonus(int level) => PelletBonusPerLevel * level;
 
     /// <summary>탄퍼짐 — 단계당 퍼짐 각도가 이 비율만큼 줄고, MinSpreadMultiplier 밑으로는 내려가지 않는다.</summary>

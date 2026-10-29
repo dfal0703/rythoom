@@ -9,7 +9,7 @@ namespace Rythoom.Core.Combat;
 /// </summary>
 public static class LowHealthVision
 {
-    public const double StartRatio = 0.5;
+    public const double StartRatio = 0.25;
     public const double FullRatio = 0.1;
 
     /// <summary>healthRatio(현재 체력 / 최대 체력)에서의 흐림 세기(0 = 선명, 1 = 가장 흐림).</summary>
