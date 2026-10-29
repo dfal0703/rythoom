@@ -37,6 +37,8 @@ public static class ItemDescriptions
             $"피해를 받으면 {Number(ItemEffects.HitSpeedDurationSeconds)}초간 이동 속도가 {Percent(ItemEffects.HitSpeedBonus(level))} 오른다.",
         ItemKind.HitInvulnerability =>
             $"몬스터에게 맞은 뒤 다음 접촉 피해까지의 무적 시간이 {Number(ItemEffects.HitInvulnerabilityBonusSeconds(level))}초 늘어난다.",
+        ItemKind.Discernment =>
+            $"받지 않을 때마다 좋은 아이템 확률이 오른다(희귀 +{Percent(ItemEffects.DiscernmentLuck(level, 1))}, 영웅 +{Percent(ItemEffects.DiscernmentLuck(level, 1) * 2.0)}, 전설 +{Percent(ItemEffects.DiscernmentLuck(level, 1) * 3.0)}, 최대 {ItemEffects.DiscernmentMaxDeclines}번).",
         ItemKind.ShotgunBulletSpeed =>
             $"산탄총 전용 — 탄(펠릿·지뢰)이 {Percent(ItemEffects.BulletSpeedBonusPerLevel * level)} 더 빨리 날아간다.",
         ItemKind.ShotgunMagazine =>
@@ -47,6 +49,14 @@ public static class ItemDescriptions
             $"산탄총 전용 — 산탄이 {Percent(1.0 - ItemEffects.SpreadMultiplier(level))} 덜 퍼진다.",
         ItemKind.ShotgunReloadSpeed =>
             $"산탄총 전용 — 재장전하는 동안 이동 속도가 {Percent(ItemEffects.ReloadSpeedBonus(level))} 오른다.",
+        _ => "",
+    };
+
+    /// <summary>쌓인 상태가 있는 아이템의 현재 상태 한 줄 — 그런 아이템이 아니면 빈 문자열.</summary>
+    public static string StateOf(ItemKind item, PlayerItems items) => item switch
+    {
+        ItemKind.Discernment =>
+            $"받지 않은 횟수 {items.DeclineCount}/{ItemEffects.DiscernmentMaxDeclines}" + (items.DeclineCount >= ItemEffects.DiscernmentMaxDeclines ? " (최대)" : ""),
         _ => "",
     };
 

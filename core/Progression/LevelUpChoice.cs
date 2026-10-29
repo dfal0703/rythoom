@@ -24,7 +24,7 @@ public enum LevelUpChoiceKind
     StatBoost,
     /// <summary>상자에서 나온 아이템을 받는다(이미 가졌으면 한 단계 강해진다).</summary>
     TakeItem,
-    /// <summary>상자에서 나온 아이템을 받지 않는다 — 아무 것도 바뀌지 않는다.</summary>
+    /// <summary>상자에서 나온 아이템을 받지 않는다 — "안목"이 있으면 거절 횟수가 쌓인다.</summary>
     DeclineItem,
     /// <summary>더 강화할 게 없는 해금 스킬의 피해를 늘린다 — 횟수 제한 없이 쌓인다.</summary>
     BoostDamage,

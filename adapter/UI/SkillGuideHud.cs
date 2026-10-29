@@ -160,7 +160,9 @@ public partial class SkillGuideHud : Control
         foreach (var item in items.Owned())
         {
             int level = items.LevelOf(item);
-            lines.Add($"[아이템] {ItemDescriptions.NameOf(item)} Lv.{level} — {ItemDescriptions.Describe(item, level)}");
+            string state = ItemDescriptions.StateOf(item, items);
+            lines.Add($"[아이템] {ItemDescriptions.NameOf(item)} Lv.{level} — {ItemDescriptions.Describe(item, level)}"
+                + (state.Length > 0 ? $" ({state})" : ""));
         }
     }
 }

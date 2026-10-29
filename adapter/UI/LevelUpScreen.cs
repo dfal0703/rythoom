@@ -27,7 +27,7 @@ namespace Rythoom.Adapter.UI;
 public partial class LevelUpScreen : Control
 {
     [Export] public float InputDelaySeconds = 0.6f;
-    [Export] public Vector2 CardSize = new(280f, 250f);
+    [Export] public Vector2 CardSize = new(280f, 300f);
     [Export] public float CardGap = 24f;
     [Export] public int TitleFontSize = 44;
     [Export] public int HintFontSize = 16;
@@ -225,6 +225,9 @@ public partial class LevelUpScreen : Control
                 name = "받지 않는다";
                 tag = $"[{index + 1}]  획득 안 함";
                 body = $"{ItemDescriptions.NameOf(choice.Item)} 아이템을 포기한다.\n\n상자는 다시 열 수 없다.";
+                var owned = _gameManager.Progression.Items;
+                if (owned.LevelOf(ItemKind.Discernment) > 0 && owned.DeclineCount < ItemEffects.DiscernmentMaxDeclines)
+                    body += $"\n\n안목 {owned.DeclineCount}/{ItemEffects.DiscernmentMaxDeclines} → {owned.DeclineCount + 1}/{ItemEffects.DiscernmentMaxDeclines}";
                 tagColor = DeclineTagColor;
                 break;
             default:

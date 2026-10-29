@@ -72,6 +72,9 @@ public sealed class RunProgression
             case LevelUpChoiceKind.TakeItem:
                 Items.Add(choice.Item);
                 break;
+            case LevelUpChoiceKind.DeclineItem:
+                Items.RegisterDecline();
+                break;
             case LevelUpChoiceKind.BoostDamage:
                 Enhancements.BoostDamage(choice.SkillId);
                 break;

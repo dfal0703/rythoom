@@ -57,11 +57,16 @@ public static class RarityInfo
         _ => 0.0,
     };
 
+    /// <summary>행운(luck)이 있을 때 상자 아이템 확률(ItemWeight)에 곱하는 배율 — 일반은 그대로이고 희귀도가 높을수록
+    /// 더 많이 늘어난다(희귀 ×(1+luck), 영웅 ×(1+2·luck), 전설 ×(1+3·luck)).</summary>
+    public static double ItemLuckMultiplier(Rarity rarity, double luck) => 1.0 + luck * (int)rarity;
+
     /// <summary>스탯 카드 하나의 희귀도를 확률(StatWeight)대로 뽑는다.</summary>
     public static Rarity RollStat(Random random) => Roll(random, StatWeight, null);
 
-    /// <summary>available에 든 희귀도만 대상으로 ItemWeight대로 하나 뽑는다.</summary>
-    public static Rarity RollItem(Random random, Func<Rarity, bool> available) => Roll(random, ItemWeight, available);
+    /// <summary>available에 든 희귀도만 대상으로 ItemWeight(와 luck의 배율)대로 하나 뽑는다.</summary>
+    public static Rarity RollItem(Random random, Func<Rarity, bool> available, double luck = 0.0) =>
+        Roll(random, rarity => ItemWeight(rarity) * ItemLuckMultiplier(rarity, luck), available);
 
     private static Rarity Roll(Random random, Func<Rarity, double> weight, Func<Rarity, bool>? available)
     {

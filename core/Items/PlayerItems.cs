@@ -5,7 +5,7 @@ namespace Rythoom.Core.Items;
 
 /// <summary>
 /// 한 판 동안 상자에서 얻은 아이템 — 아이템마다 중첩 단계(0 = 없음, 최대 ItemEffects.MaxLevel)만 기억한다.
-/// 같은 아이템을 또 얻으면 한 단계 강해진다. 효과 수치는 단계로 ItemEffects에서 읽는다.
+/// 같은 아이템을 또 얻으면 한 단계 강해진다. 효과 수치는 단계로 ItemEffects에서 읽는다. "안목"이 쌓는 거절 횟수도 여기서 든다.
 /// Godot에 의존하지 않는다.
 /// </summary>
 public sealed class PlayerItems
@@ -13,6 +13,19 @@ public sealed class PlayerItems
     private readonly int[] _levels = new int[Enum.GetValues<ItemKind>().Length];
 
     public int LevelOf(ItemKind item) => _levels[(int)item];
+
+    /// <summary>"안목"을 가진 채로 아이템을 받지 않은 횟수(최대 ItemEffects.DiscernmentMaxDeclines).</summary>
+    public int DeclineCount { get; private set; }
+
+    /// <summary>"안목"이 상자 아이템의 희귀도 확률에 주는 행운 — 안목이 없거나 한 번도 안 거절했으면 0.</summary>
+    public double Luck => ItemEffects.DiscernmentLuck(LevelOf(ItemKind.Discernment), DeclineCount);
+
+    /// <summary>상자의 아이템을 받지 않았다고 기록한다 — "안목"을 가진 동안만 쌓인다.</summary>
+    public void RegisterDecline()
+    {
+        if (LevelOf(ItemKind.Discernment) > 0 && DeclineCount < ItemEffects.DiscernmentMaxDeclines)
+            DeclineCount++;
+    }
 
     public bool IsMaxed(ItemKind item) => LevelOf(item) >= ItemEffects.MaxLevel;
 
@@ -62,10 +75,14 @@ public sealed class PlayerItems
         if (candidates.Count == 0)
             return null;
 
-        Rarity rarity = RarityInfo.RollItem(random, r => candidates.Exists(c => ItemEffects.RarityOf(c) == r));
+        Rarity rarity = RarityInfo.RollItem(random, r => candidates.Exists(c => ItemEffects.RarityOf(c) == r), Luck);
         var tier = candidates.FindAll(c => ItemEffects.RarityOf(c) == rarity);
         return tier[random.Next(tier.Count)];
     }
 
-    public void Clear() => Array.Clear(_levels);
+    public void Clear()
+    {
+        Array.Clear(_levels);
+        DeclineCount = 0;
+    }
 }

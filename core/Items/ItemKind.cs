@@ -27,6 +27,8 @@ public enum ItemKind
     HitSpeed,
     /// <summary>피해를 받은 뒤의 무적 시간이 늘어난다.</summary>
     HitInvulnerability,
+    /// <summary>상자의 아이템을 받지 않을 때마다 좋은(희귀도 높은) 아이템이 나올 확률이 오른다.</summary>
+    Discernment,
 
     // 산탄총 전용 아이템 — 산탄총을 장착했을 때만 상자에서 나온다(ItemEffects.IsAvailableFor).
 

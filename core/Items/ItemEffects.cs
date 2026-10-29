@@ -85,6 +85,13 @@ public static class ItemEffects
     public const double HitInvulnerabilityPerLevel = 0.5;
     public static double HitInvulnerabilityBonusSeconds(int level) => HitInvulnerabilityPerLevel * level;
 
+    // 안목 — 아이템을 받지 않을 때마다 "받지 않은 횟수"(최대 DiscernmentMaxDeclines)가 쌓이고, 쌓인 만큼 상자에서 좋은 아이템이
+    // 나올 확률이 오른다(RarityInfo.ItemLuckMultiplier). 한 번당 오르는 정도는 단계에 비례한다.
+    public const int DiscernmentMaxDeclines = 10;
+    public const double DiscernmentLuckPerDecline = 0.1;
+    public static double DiscernmentLuck(int level, int declines) =>
+        DiscernmentLuckPerDecline * level * System.Math.Min(declines, DiscernmentMaxDeclines);
+
     // 산탄총 전용 — 산탄총 탄은 펠릿(Projectile)과 지뢰(ShotgunMine) 모두 같은 효과를 받는다.
     public const string ShotgunWeaponId = "shotgun";
 

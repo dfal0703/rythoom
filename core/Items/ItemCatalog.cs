@@ -27,6 +27,7 @@ public static class ItemCatalog
         [ItemKind.HitSpeed] = new("질주", "질", Rarity.Rare),
         [ItemKind.HitInvulnerability] = new("무적 시간", "무", Rarity.Rare),
         [ItemKind.Execute] = new("처형", "처", Rarity.Epic),
+        [ItemKind.Discernment] = new("안목", "안", Rarity.Epic),
         [ItemKind.Missile] = new("유도 미사일", "미", Rarity.Epic),
         [ItemKind.Revive] = new("부활", "활", Rarity.Legendary),
         [ItemKind.TimeStop] = new("시간 정지", "정", Rarity.Legendary),
