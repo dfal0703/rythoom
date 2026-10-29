@@ -141,6 +141,10 @@ public sealed class SkillCaster
     /// 밖으로 날아갈 수 있으니 주의.</summary>
     private const float ShotgunImpactLaunchSpeed = 18f;
 
+    /// <summary>충격탄을 쏘는 순간부터 플레이어가 무적인 시간(초) — 튕겨나가는 동안(ImpactFlightSeconds)과 끌려온
+    /// 몬스터에서 벗어나는 짧은 시간을 덮는다.</summary>
+    private const double ShotgunImpactInvulnerableSeconds = 1.0;
+
     /// <summary>발사 순간 플레이어 위치에 퍼지는 충격파 이펙트(ShockwaveEffect)의
     /// 최종 반경(m).</summary>
     private const float ShotgunImpactShockwaveRadius = 5f;
@@ -633,7 +637,8 @@ public sealed class SkillCaster
     /// 바뀐다. 발사와 동시에 플레이어 발밑에서 충격파가 퍼지는 이펙트
     /// (ShockwaveEffect)를 스폰하고, 그 반경 안 "monster" 그룹 전부에 고정
     /// 데미지(ShotgunImpactShockwaveDamage)를 주면서 충격파 중심(플레이어 위치)
-    /// 으로 끌어당긴다. 스킬 강화를 했다면 그 자리에 블랙홀이 남는다(SpawnBlackHole).</summary>
+    /// 으로 끌어당긴다. 스킬 강화를 했다면 그 자리에 블랙홀이 남는다(SpawnBlackHole). 쏘는 순간
+    /// 플레이어는 ShotgunImpactInvulnerableSeconds 동안 무적이 된다.</summary>
     private void ActivateShotgunImpact()
     {
         if (!_gameManager.TryGetWeapon("shotgun", out WeaponDefinition weapon))
@@ -647,6 +652,7 @@ public sealed class SkillCaster
         FireShotgunPellets(weapon, boosted, weapon.PelletCount);
 
         _controller.LaunchImpact(-forward * ShotgunImpactLaunchSpeed);
+        _controller.Health?.GrantInvulnerability(ShotgunImpactInvulnerableSeconds);
 
         Vector3 shockwaveCenter = _controller.GlobalPosition;
         ShockwaveEffectSpawner.Spawn(_controller, shockwaveCenter, ShotgunImpactShockwaveRadius);

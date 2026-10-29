@@ -116,7 +116,7 @@ public partial class FpsController : CharacterBody3D
     private GameManager _gameManager = null!;
     private PlayerHealth? _playerHealth;
 
-    private PlayerHealth? Health => _playerHealth ??= GetNodeOrNull<PlayerHealth>("Health");
+    public PlayerHealth? Health => _playerHealth ??= GetNodeOrNull<PlayerHealth>("Health");
 
     /// <summary>"재장전 질주" 아이템의 이동 속도 배율 — 산탄총을 재장전하는 동안만 1보다 크다.</summary>
     private double ReloadSpeedMultiplier => _gameManager.WeaponReloading

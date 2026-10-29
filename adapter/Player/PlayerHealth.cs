@@ -85,8 +85,16 @@ public partial class PlayerHealth : Node
         ? 0.0
         : System.Math.Min(1.0, _hitSpeedSeconds / ItemEffects.HitSpeedFadeOutSeconds);
 
-    /// <summary>부활 직후의 무적 시간이 남아 있는지.</summary>
+    /// <summary>무적 시간(부활 직후, 충격탄 시전)이 남아 있는지.</summary>
     public bool IsInvulnerable => _invulnerableSeconds > 0.0;
+
+    /// <summary>seconds초 동안 무적이 된다 — 이미 무적이면 남은 시간이 더 긴 쪽으로 이어진다.</summary>
+    public void GrantInvulnerability(double seconds)
+    {
+        if (IsDead || seconds <= 0.0)
+            return;
+        _invulnerableSeconds = Mathf.Max(_invulnerableSeconds, seconds);
+    }
 
     public override void _Ready()
     {

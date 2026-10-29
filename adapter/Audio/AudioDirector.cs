@@ -306,7 +306,25 @@ public partial class AudioDirector : Node
             StartMusicNow();
     }
 
-    private void OnConductorStopped() => StopMusic();
+    private void OnConductorStopped()
+    {
+        bool played = _musicStarted;
+        StopMusic();
+        if (played)
+            ReloadTrack();
+    }
+
+    /// <summary>한 번 재생하다 멈춘 곡을 내렸다가 다시 올려 처음 상태로 되돌린다 — 멈춘 곡은 내부에 이전 위치의 소리가
+    /// 남아 있어, 그대로 다시 틀면 곡이 시작되기 직전에 그 소리가 짧게 샌다. 새로 올린 곡은 처음 입장할 때와 같다.</summary>
+    private void ReloadTrack()
+    {
+        if (_track is null)
+            return;
+
+        string trackId = _track.Id;
+        ReleaseTrack();
+        PrepareTrack(trackId);
+    }
 
     private void StopMusic()
     {

@@ -48,6 +48,10 @@
       맵에 `ProceduralArena.HealingSpringCount`(기본 4)개를 평지·나무/절벽/스폰/검은 제단/스탯 제단/상자와 떨어진 자리에 배치
       (제단·상자와는 반경+8m 이상). 맵 신호(빛기둥)는 없지만 남은 개수 HUD(`MapObjectCountHud`)에는 "회복의 샘 n/m"이 뜬다.
       같은 때 상자 체력 80 → 240, 스탯 제단 충전 시간 4초 → 6초.
+- [x] **충격탄 무적·전투 재진입 소리(2026-10-29)** — ① 충격탄을 쏘는 순간 플레이어가 1초 무적(`SkillCaster.ShotgunImpactInvulnerableSeconds`,
+      `PlayerHealth.GrantInvulnerability` — 부활 무적과 같은 시간 값을 공유, 더 긴 쪽으로 이어짐). ② 한 번 전투를 하고 다시 들어가면 곡이 시작되기 전에
+      짧게 나던 소리 대응: 재생하다 멈춘 곡을 `AudioDirector.ReloadTrack`으로 내렸다가 다시 올려 처음 입장과 같은 상태로 둔다(멈춘 곡 내부에
+      이전 위치의 소리가 남는다는 추정 — 소리로는 확인하지 못했고 상태 로그로 재입장 3회 시작 동기만 확인).
 - [x] **아이템 "안목"(2026-10-29)** — 영웅 등급 아이템 `ItemKind.Discernment`: 이 아이템을 가진 뒤 상자 선택에서 "받지 않는다"를 고를 때마다
       받지 않은 횟수가 1씩 쌓이고(최대 10, `PlayerItems.DeclineCount`), 쌓인 만큼 상자에서 희귀 이상 아이템이 나올 확률이 오른다
       (한 번당 희귀 ×(1+0.1·단계), 영웅 ×(1+0.2·단계), 전설 ×(1+0.3·단계) — `RarityInfo.ItemLuckMultiplier`, 일반은 그대로). 얻기 전에 받지 않은 건
