@@ -148,6 +148,10 @@ public partial class GameManager : Node
 
     public bool IsTimeStopped => TimeStopRemaining > 0.0;
 
+    /// <summary>산탄총이 지금 재장전 중인지 — SkillCaster.Tick이 매 프레임 알려주고, 플레이어 이동(재장전 중
+    /// 이동 속도 아이템)이 읽는다. 새 판이 시작되면 꺼진다.</summary>
+    public bool WeaponReloading { get; set; }
+
     /// <summary>재앙의 군단의 현재 강화 단계(LegionScaling) — 새로 나오는 군단 몬스터가 이 단계로 만들어진다.</summary>
     public int LegionStrengthStep { get; private set; }
 
@@ -236,6 +240,7 @@ public partial class GameManager : Node
         LegionStrengthStep = 0;
         TimeStopRemaining = 0.0;
         TimeStopTotal = 0.0;
+        WeaponReloading = false;
         _bossPromptPending = false;
         _bossPromptElapsedSeconds = 0.0;
         TotalKillCount = 0;
@@ -276,7 +281,7 @@ public partial class GameManager : Node
     /// 더 얻을 아이템이 없으면(전부 최대 단계) 아무 것도 세우지 않고 false를 반환한다.</summary>
     public bool RequestItemChoice()
     {
-        if (!BattleTimersActive || !Progression.Items.CanRoll())
+        if (!BattleTimersActive || !Progression.Items.CanRoll(IsItemAvailable))
             return false;
 
         _pendingChoices.Enqueue(new PendingChoice(ChoiceSource.Chest, 0));
@@ -349,6 +354,9 @@ public partial class GameManager : Node
         }
     }
 
+    /// <summary>지금 장착한 무기로 상자에서 나올 수 있는 아이템인지(다른 무기 전용 아이템은 제외).</summary>
+    private bool IsItemAvailable(ItemKind item) => ItemEffects.IsAvailableFor(item, EquippedWeaponId);
+
     /// <summary>열리는 순간의 상태로 선택지를 만든다 — 상자는 줄 서 있는 사이 다른 상자로 아이템이 전부
     /// 최대 단계가 됐을 수 있어 비어서 돌아올 수 있다(받을 아이템과 "받지 않음" 한 쌍).</summary>
     private IReadOnlyList<LevelUpChoice> GenerateChoices(PendingChoice pending)
@@ -358,7 +366,7 @@ public partial class GameManager : Node
             case ChoiceSource.StatAltar:
                 return StatChoicePolicy.Generate(_levelUpRandom);
             case ChoiceSource.Chest:
-                return Progression.Items.Roll(_levelUpRandom) is { } item
+                return Progression.Items.Roll(_levelUpRandom, IsItemAvailable) is { } item
                     ? new[] { LevelUpChoice.Take(item), LevelUpChoice.Decline(item) }
                     : System.Array.Empty<LevelUpChoice>();
             default:

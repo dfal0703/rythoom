@@ -114,6 +114,23 @@ public partial class ProceduralArena : Node3D
 	[Export] public float TreasureChestMinSpacing = 22f;
 	[Export] public float TreasureChestAltarClearance = 12f;
 
+	/// <summary>맵에 흩어 놓는 체력 회복의 샘(HealingSpring)의 개수와 간격 — 검은색 제단·스탯 제단·상자와도
+	/// HealingSpringClearance(샘/제단 반경에 더하는 여유) 이상 떨어뜨린다.</summary>
+	[Export] public int HealingSpringCount = 4;
+	[Export] public float HealingSpringRadius = 3f;
+	[Export] public float HealingSpringSpawnClearance = 20f;
+	[Export] public float HealingSpringMinSpacing = 45f;
+	[Export] public float HealingSpringClearance = 8f;
+
+	/// <summary>숲 맵의 지형 기믹 — 독가시 덤불(PoisonThornBush)의 개수와 간격. 0이면 이 맵에는 덤불이 없다. 시작
+	/// 지점에서 PoisonBushSpawnClearance 이상, 다른 오브젝트(제단·샘·상자)와는 반경에 PoisonBushClearance를 더한 거리
+	/// 이상 떨어뜨려 상호작용 자리를 덮지 않게 한다.</summary>
+	[Export] public int PoisonBushCount = 14;
+	[Export] public float PoisonBushRadius = 2f;
+	[Export] public float PoisonBushSpawnClearance = 14f;
+	[Export] public float PoisonBushMinSpacing = 16f;
+	[Export] public float PoisonBushClearance = 4f;
+
 	/// <summary>평지 색(잔디) — 걸을 수 있는 경사는 DirtColor로 덮어써 갈색으로
 	/// 표시한다. 셰이더/텍스처 없이 정점 색만 써서 리소스를 아낀다.</summary>
 	private static readonly Color GrassColor = new(0.29f, 0.5f, 0.22f);
@@ -166,7 +183,9 @@ public partial class ProceduralArena : Node3D
 		BuildObstacles(obstacles);
 		Vector2 blackAltarXZ = SpawnBlackAltar();
 		var altarPositions = SpawnStatAltars(obstacles, seed, blackAltarXZ);
-		SpawnTreasureChests(obstacles, seed, blackAltarXZ, altarPositions);
+		var chestPositions = SpawnTreasureChests(obstacles, seed, blackAltarXZ, altarPositions);
+		var springPositions = SpawnHealingSprings(obstacles, seed, blackAltarXZ, altarPositions, chestPositions);
+		SpawnPoisonBushes(obstacles, seed, blackAltarXZ, altarPositions, chestPositions, springPositions);
 
 		PathGrid = ArenaPathGrid.Build(ArenaHalfSize, obstacles);
 
@@ -369,7 +388,7 @@ public partial class ProceduralArena : Node3D
 
 	/// <summary>보물 상자를 TreasureChestCount개까지 배치한다 — 스탯 제단과 같은 방식이고, 검은색 제단과
 	/// 이미 놓인 스탯 제단(altarPositions)에서도 TreasureChestAltarClearance 이상 떨어뜨린다.</summary>
-	private void SpawnTreasureChests(List<ObstaclePlacement> obstacles, int seed, Vector2 blackAltarXZ, List<Vector2> altarPositions)
+	private List<Vector2> SpawnTreasureChests(List<ObstaclePlacement> obstacles, int seed, Vector2 blackAltarXZ, List<Vector2> altarPositions)
 	{
 		var random = new System.Random(seed ^ 0x7C35);
 		double bound = ArenaHalfSize - PropBoundaryMargin;
@@ -399,6 +418,78 @@ public partial class ProceduralArena : Node3D
 
 		if (placed.Count < TreasureChestCount)
 			GD.PushWarning($"[ProceduralArena] 보물 상자 {TreasureChestCount}개 중 {placed.Count}개만 배치했습니다 — 배치 조건이 너무 빡빡합니다.");
+		return placed;
+	}
+
+	/// <summary>체력 회복의 샘을 HealingSpringCount개까지 배치한다 — 스탯 제단·상자와 같은 방식이고, 검은색
+	/// 제단·스탯 제단·상자와 겹치거나 붙지 않게 떨어뜨린다.</summary>
+	private List<Vector2> SpawnHealingSprings(List<ObstaclePlacement> obstacles, int seed, Vector2 blackAltarXZ,
+		List<Vector2> altarPositions, List<Vector2> chestPositions)
+	{
+		var random = new System.Random(seed ^ 0x2B6D);
+		double bound = ArenaHalfSize - PropBoundaryMargin;
+		var placed = new List<Vector2>();
+
+		for (int attempt = 0; attempt < PropPlacementAttempts && placed.Count < HealingSpringCount; attempt++)
+		{
+			double x = (random.NextDouble() * 2.0 - 1.0) * bound;
+			double z = (random.NextDouble() * 2.0 - 1.0) * bound;
+			var spot = new Vector2((float)x, (float)z);
+			if (spot.Length() < HealingSpringSpawnClearance
+				|| spot.DistanceTo(blackAltarXZ) < HealingSpringRadius + HealingSpringClearance)
+				continue;
+			if (IsTooCloseToAny(spot, altarPositions, HealingSpringRadius + StatAltarRadius + HealingSpringClearance)
+				|| IsTooCloseToAny(spot, chestPositions, HealingSpringRadius + TreasureChestRadius + HealingSpringClearance)
+				|| IsTooCloseToAny(spot, placed, HealingSpringMinSpacing)
+				|| !IsFlatFreeCircle(x, z, HealingSpringRadius, obstacles))
+				continue;
+
+			double y = HeightField.SampleHeight(x, z);
+			var spring = new HealingSpring { Radius = HealingSpringRadius };
+			AddChild(spring);
+			spring.GlobalPosition = new Vector3((float)x, (float)y, (float)z);
+			placed.Add(spot);
+			GD.Print($"[ProceduralArena] 회복의 샘 소환 위치: ({x:F1}, {y:F1}, {z:F1})");
+		}
+
+		if (placed.Count < HealingSpringCount)
+			GD.PushWarning($"[ProceduralArena] 회복의 샘 {HealingSpringCount}개 중 {placed.Count}개만 배치했습니다 — 배치 조건이 너무 빡빡합니다.");
+		return placed;
+	}
+
+	/// <summary>독가시 덤불을 PoisonBushCount개까지 배치한다 — 다른 오브젝트와 겹치지 않게 떨어뜨리고, 플레이어
+	/// 시작 지점 근처에는 두지 않는다.</summary>
+	private void SpawnPoisonBushes(List<ObstaclePlacement> obstacles, int seed, Vector2 blackAltarXZ,
+		List<Vector2> altarPositions, List<Vector2> chestPositions, List<Vector2> springPositions)
+	{
+		var random = new System.Random(seed ^ 0x61F3);
+		double bound = ArenaHalfSize - PropBoundaryMargin;
+		var placed = new List<Vector2>();
+
+		for (int attempt = 0; attempt < PropPlacementAttempts && placed.Count < PoisonBushCount; attempt++)
+		{
+			double x = (random.NextDouble() * 2.0 - 1.0) * bound;
+			double z = (random.NextDouble() * 2.0 - 1.0) * bound;
+			var spot = new Vector2((float)x, (float)z);
+			if (spot.Length() < PoisonBushSpawnClearance
+				|| spot.DistanceTo(blackAltarXZ) < PoisonBushRadius + PoisonBushClearance + 2f)
+				continue;
+			if (IsTooCloseToAny(spot, altarPositions, PoisonBushRadius + StatAltarRadius + PoisonBushClearance)
+				|| IsTooCloseToAny(spot, chestPositions, PoisonBushRadius + TreasureChestRadius + PoisonBushClearance)
+				|| IsTooCloseToAny(spot, springPositions, PoisonBushRadius + HealingSpringRadius + PoisonBushClearance)
+				|| IsTooCloseToAny(spot, placed, PoisonBushMinSpacing)
+				|| !IsFlatFreeCircle(x, z, PoisonBushRadius, obstacles))
+				continue;
+
+			double y = HeightField.SampleHeight(x, z);
+			var bush = new PoisonThornBush { Radius = PoisonBushRadius };
+			AddChild(bush);
+			bush.GlobalPosition = new Vector3((float)x, (float)y, (float)z);
+			placed.Add(spot);
+		}
+
+		if (placed.Count < PoisonBushCount)
+			GD.PushWarning($"[ProceduralArena] 독가시 덤불 {PoisonBushCount}개 중 {placed.Count}개만 배치했습니다 — 배치 조건이 너무 빡빡합니다.");
 	}
 
 	private static bool IsTooCloseToAny(Vector2 spot, List<Vector2> others, float minDistance)

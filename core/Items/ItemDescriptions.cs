@@ -19,6 +19,11 @@ public static class ItemDescriptions
         ItemKind.Missile => "유도 미사일",
         ItemKind.HitSpeed => "질주",
         ItemKind.HitInvulnerability => "무적 시간",
+        ItemKind.ShotgunBulletSpeed => "고속탄",
+        ItemKind.ShotgunMagazine => "확장 탄창",
+        ItemKind.ShotgunPellets => "산탄 증량",
+        ItemKind.ShotgunSpread => "집속 총열",
+        ItemKind.ShotgunReloadSpeed => "재장전 질주",
         _ => item.ToString(),
     };
 
@@ -37,6 +42,11 @@ public static class ItemDescriptions
         ItemKind.Missile => "미",
         ItemKind.HitSpeed => "질",
         ItemKind.HitInvulnerability => "무",
+        ItemKind.ShotgunBulletSpeed => "고",
+        ItemKind.ShotgunMagazine => "창",
+        ItemKind.ShotgunPellets => "증",
+        ItemKind.ShotgunSpread => "집",
+        ItemKind.ShotgunReloadSpeed => "재",
         _ => "?",
     };
 
@@ -55,6 +65,11 @@ public static class ItemDescriptions
         ItemKind.Missile => "주기적으로 유도 미사일 발사",
         ItemKind.HitSpeed => "맞으면 이동 속도 증가",
         ItemKind.HitInvulnerability => "맞은 뒤 무적 시간 증가",
+        ItemKind.ShotgunBulletSpeed => "산탄총 탄속 증가",
+        ItemKind.ShotgunMagazine => "산탄총 탄창 증가",
+        ItemKind.ShotgunPellets => "산탄 발사 개수 증가",
+        ItemKind.ShotgunSpread => "산탄 퍼짐 감소",
+        ItemKind.ShotgunReloadSpeed => "재장전 중 이동 속도 증가",
         _ => "",
     };
 
@@ -85,6 +100,16 @@ public static class ItemDescriptions
             $"피해를 받으면 {Number(ItemEffects.HitSpeedDurationSeconds)}초간 이동 속도가 {Percent(ItemEffects.HitSpeedBonus(level))} 오른다.",
         ItemKind.HitInvulnerability =>
             $"몬스터에게 맞은 뒤 다음 접촉 피해까지의 무적 시간이 {Number(ItemEffects.HitInvulnerabilityBonusSeconds(level))}초 늘어난다.",
+        ItemKind.ShotgunBulletSpeed =>
+            $"산탄총 전용 — 탄(펠릿·지뢰)이 {Percent(ItemEffects.BulletSpeedBonusPerLevel * level)} 더 빨리 날아간다.",
+        ItemKind.ShotgunMagazine =>
+            $"산탄총 전용 — 탄창이 {ItemEffects.MagazineBonus(level)}발 커진다(그만큼 바로 채워진다).",
+        ItemKind.ShotgunPellets =>
+            $"산탄총 전용 — 한 번에 나가는 산탄이 {ItemEffects.PelletBonus(level)}개 늘어난다(개당 피해는 그대로).",
+        ItemKind.ShotgunSpread =>
+            $"산탄총 전용 — 산탄이 {Percent(1.0 - ItemEffects.SpreadMultiplier(level))} 덜 퍼진다.",
+        ItemKind.ShotgunReloadSpeed =>
+            $"산탄총 전용 — 재장전하는 동안 이동 속도가 {Percent(ItemEffects.ReloadSpeedBonus(level))} 오른다.",
         _ => "",
     };
 

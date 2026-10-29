@@ -23,7 +23,11 @@ public partial class EnemyResource : Resource
     [Export] public bool DarkVariant { get; set; } = false;
     /// <summary>처치했을 때 플레이어가 얻는 경험치.</summary>
     [Export] public double ExperienceReward { get; set; } = 1.0;
+    /// <summary>true면 플레이어를 쫓지 않고 천천히 멀어진다(황금 몬스터).</summary>
+    [Export] public bool Flees { get; set; } = false;
+    /// <summary>금색 외형(스프라이트 색 + 금빛 오오라)을 켠다.</summary>
+    [Export] public bool GoldenVariant { get; set; } = false;
 
     public EnemyDefinition ToCore() =>
-        new(Id, DisplayName, MaxHealth, MoveSpeed, ContactDamage, DarkVariant, ExperienceReward);
+        new(Id, DisplayName, MaxHealth, MoveSpeed, ContactDamage, DarkVariant, ExperienceReward, Flees, GoldenVariant);
 }

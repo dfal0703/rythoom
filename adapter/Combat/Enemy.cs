@@ -192,6 +192,16 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	/// 피해를 주고, 밀치기는 수평 속도(x, z)가 시간에 따라 줄어든다.</summary>
 	private static readonly Color PoisonTint = new(0.55f, 1f, 0.45f, 1f);
 	private static readonly Color SlowTint = new(0.55f, 0.75f, 1f, 1f);
+
+	/// <summary>황금 몬스터 스프라이트(흑백 텍스처에 곱해지는 색)와 오오라 색.</summary>
+	private static readonly Color GoldenTint = new(1f, 0.82f, 0.2f, 1f);
+	private static readonly Color GoldenAuraColor = new(1f, 0.8f, 0.2f, 0.3f);
+
+	/// <summary>상태이상이 없을 때의 스프라이트 색 — 평소엔 흰색, 황금 몬스터는 금색.</summary>
+	private Color _baseTint = Colors.White;
+
+	/// <summary>황금 몬스터가 사라지기까지 남은 시간(초) — 0이면 사라지지 않는 몬스터.</summary>
+	private double _lifetimeRemaining;
 	private double _slowFraction;
 	private float _slowRemaining;
 	private GameManager? _gameManager;
@@ -230,6 +240,11 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		// 피격 판정(damageable 그룹, 레이어 기반)에는 영향을 주지 않는다.
 		AddToGroup("monster");
 		_movePhase = (int)(GetInstanceId() % MovePhaseSpace);
+		if (_definition.GoldenVariant)
+		{
+			AddToGroup(GoldenGroup);
+			_lifetimeRemaining = GoldenMonster.LifetimeSeconds;
+		}
 		SetupIcon();
 		SetupAura();
 		_hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
@@ -265,17 +280,29 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 			return;
 		// Billboard는 Disabled로 두고 _PhysicsProcess에서 직접 회전 속도를 제한하며
 		// 갱신한다(IconBillboardMaxDegreesPerSecond 참고).
-		SpriteBillboard.ApplyTo(icon, _definition.DarkVariant ? LegionGoblinTexture : GoblinTexture,
+		SpriteBillboard.ApplyTo(icon, _definition.DarkVariant || _definition.GoldenVariant ? LegionGoblinTexture : GoblinTexture,
 			billboard: BaseMaterial3D.BillboardModeEnum.Disabled);
 		_icon = icon;
+		if (_definition.GoldenVariant)
+		{
+			_baseTint = GoldenTint;
+			icon.Modulate = GoldenTint;
+		}
 	}
 
 	private void SetupAura()
 	{
-		if (!_definition.DarkVariant || !HasNode(AuraPath) || GetNode(AuraPath) is not MeshInstance3D aura)
+		if (!(_definition.DarkVariant || _definition.GoldenVariant) || !HasNode(AuraPath) || GetNode(AuraPath) is not MeshInstance3D aura)
 			return;
 		_aura = aura;
 		_aura.Visible = true;
+		if (_definition.GoldenVariant && aura.MaterialOverride is StandardMaterial3D shared)
+		{
+			// 오오라 재질은 씬에서 공유되므로(군단 몬스터와) 황금 몬스터는 복제본에 금빛을 입힌다.
+			var gold = (StandardMaterial3D)shared.Duplicate();
+			gold.AlbedoColor = GoldenAuraColor;
+			aura.MaterialOverride = gold;
+		}
 	}
 
 	/// <summary>"충격탄" 충격파 반경 안의 몬스터를 towardPosition(충격파 중심, 보통
@@ -306,6 +333,16 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 		if (_pullInvincibleTimer > 0f)
 			_pullInvincibleTimer -= (float)delta;
+
+		if (_lifetimeRemaining > 0.0)
+		{
+			_lifetimeRemaining -= delta;
+			if (_lifetimeRemaining <= 0.0)
+			{
+				Vanish();
+				return;
+			}
+		}
 
 		TickPoison((float)delta);
 		if (_dead)
@@ -358,9 +395,11 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 			Vector3 toTarget = _target.GlobalPosition - GlobalPosition;
 			toTarget.Y = 0f;
 
-			if (toTarget.Length() > StopDistance)
+			bool flees = _definition.Flees;
+			if (flees ? toTarget.LengthSquared() > 0.0001f : toTarget.Length() > StopDistance)
 			{
-				intendedDir = toTarget.Normalized();
+				// 도망치는 몬스터(황금)는 플레이어 반대 방향으로 물러난다.
+				intendedDir = (flees ? -toTarget : toTarget).Normalized();
 				float chaseSpeed = (float)(_definition.MoveSpeed * (_slowRemaining > 0f ? 1.0 - _slowFraction : 1.0));
 				velocity.X = intendedDir.X * chaseSpeed;
 				velocity.Z = intendedDir.Z * chaseSpeed;
@@ -607,7 +646,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		_icon.Modulate = poisoned && slowed ? PoisonTint.Lerp(SlowTint, 0.5f)
 			: poisoned ? PoisonTint
 			: slowed ? SlowTint
-			: Colors.White;
+			: _baseTint;
 	}
 
 	/// <summary>origin에서 수평으로 멀어지는 방향으로 순간 속도 speed(m/s)를 준다 — 밀치기 아이템과 같은
@@ -644,6 +683,9 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 	private const string LegionId = "legion";
 
+	/// <summary>황금 몬스터가 들어 있는 그룹 — 스포너가 동시에 하나만 낳게 확인하는 데 쓴다.</summary>
+	public const string GoldenGroup = "golden_monster";
+
 	/// <summary>죽은 몬스터 중심(지면 위 GroundOffset 높이)에서 경험치 오브를 이만큼 아래로
 	/// 내려 떨어뜨린다 — 오브가 몸통 한가운데가 아니라 지면 가까이에서 둥실거리게.</summary>
 	private const float ExperienceOrbDropDepth = 0.15f;
@@ -662,10 +704,23 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 		// "일반 몬스터 처치" 목표는 일반 몬스터 전용 — 별도 타이머로 등장하는
 		// "재앙의 군단"은 이 카운터에 안 들어간다.
-		if (_definition.Id != LegionId)
+		if (_definition.Id != LegionId && !_definition.GoldenVariant)
 			gameManager.RegisterNormalMonsterKill();
 
+		if (_definition.GoldenVariant)
+			GetNode<NoticeCenter>("/root/NoticeCenter").Push(
+				$"황금 몬스터 처치! 경험치 +{_definition.ExperienceReward:0.#}", NoticeCenter.QuestCompleteColor);
+
 		PlayDeathAnimation();
+	}
+
+	/// <summary>시간이 다 돼 사라지는 몬스터(황금) — 처치가 아니라서 경험치도 처치 수도 주지 않는다.</summary>
+	private void Vanish()
+	{
+		_dead = true;
+		EnemyDeathEffectSpawner.Spawn(this, GlobalPosition);
+		GetNode<NoticeCenter>("/root/NoticeCenter").Push($"{_definition.DisplayName}가 도망쳐 사라졌습니다…", NoticeCenter.InfoColor);
+		QueueFree();
 	}
 
 	/// <summary>빨갛게 물들면서 옆으로 픽 쓰러지고 가라앉는 짧은 연출 뒤에 먼지

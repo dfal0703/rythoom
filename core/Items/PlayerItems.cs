@@ -40,22 +40,23 @@ public sealed class PlayerItems
                 yield return item;
     }
 
-    /// <summary>Roll이 뽑을 수 있는 아이템이 남아 있는지(전부 최대 단계가 아닌지).</summary>
-    public bool CanRoll()
+    /// <summary>Roll이 뽑을 수 있는 아이템이 남아 있는지(전부 최대 단계가 아닌지). isAvailable로 지금 나올 수 없는
+    /// 아이템(다른 무기 전용 등)을 뺀다.</summary>
+    public bool CanRoll(Func<ItemKind, bool>? isAvailable = null)
     {
         foreach (var item in Enum.GetValues<ItemKind>())
-            if (!IsMaxed(item))
+            if (!IsMaxed(item) && (isAvailable is null || isAvailable(item)))
                 return true;
         return false;
     }
 
     /// <summary>아직 최대 단계가 아닌 아이템 중 하나를 뽑는다 — 희귀도를 먼저 확률(RarityInfo.ItemWeight)대로
-    /// 정하고 그 희귀도의 후보 안에서는 같은 확률이다. 전부 최대면 null.</summary>
-    public ItemKind? Roll(Random random)
+    /// 정하고 그 희귀도의 후보 안에서는 같은 확률이다. 전부 최대면 null. isAvailable로 지금 나올 수 없는 아이템을 뺀다.</summary>
+    public ItemKind? Roll(Random random, Func<ItemKind, bool>? isAvailable = null)
     {
         var candidates = new List<ItemKind>();
         foreach (var item in Enum.GetValues<ItemKind>())
-            if (!IsMaxed(item))
+            if (!IsMaxed(item) && (isAvailable is null || isAvailable(item)))
                 candidates.Add(item);
 
         if (candidates.Count == 0)

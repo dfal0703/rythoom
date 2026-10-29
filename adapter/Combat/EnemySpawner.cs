@@ -40,6 +40,11 @@ public partial class EnemySpawner : Node3D
     /// 강해진다 — "재앙의 군단" 전용 스폰 노드만 켠다.</summary>
     [Export] public bool GrowsStronger = false;
 
+    /// <summary>지정하면 몬스터를 낳을 때마다 RareSpawnChance의 확률로 이 몬스터(황금 몬스터)를 대신 낳는다 —
+    /// 이미 살아 있는 황금 몬스터가 있으면 낳지 않는다.</summary>
+    [Export] public EnemyResource? RareEnemyResource;
+    [Export] public double RareSpawnChance = GoldenMonster.SpawnChance;
+
     /// <summary>살아있는 "monster" 그룹 전체 개수가 이 값 이상이면 스폰을 건너뛴다 —
     /// 몬스터 수에 비례해 느려지는 로직(오르기 레이캐스트, AI 등)의 성능을 지키기
     /// 위한 상한이다. "monster" 그룹은 어느 스포너가 낳았든 공유하므로(Enemy._Ready의
@@ -118,8 +123,10 @@ public partial class EnemySpawner : Node3D
         }
 
         var enemy = _enemyScene.Instantiate<Enemy>();
-        var definition = (EnemyResourceOverride ?? GD.Load<EnemyResource>("res://resources/enemies/basic.tres")).ToCore();
-        if (GrowsStronger)
+        bool rare = RareEnemyResource is not null && GD.Randf() < RareSpawnChance
+            && GetTree().GetFirstNodeInGroup(Enemy.GoldenGroup) is null;
+        var definition = (rare ? RareEnemyResource! : EnemyResourceOverride ?? GD.Load<EnemyResource>("res://resources/enemies/basic.tres")).ToCore();
+        if (GrowsStronger && !rare)
             definition = LegionScaling.Scale(definition, _gameManager.LegionStrengthStep);
         enemy.Configure(definition, _heightField!, _player);
         // 트리에 넣기 전에 위치를 정한다(씬 루트가 항등 변환이라 로컬 = 월드). 넣은 뒤에 옮기면 몬스터가
@@ -127,6 +134,9 @@ public partial class EnemySpawner : Node3D
         // 몬스터가 옮겨질 때 발판처럼 같이 실려 간다.
         enemy.Position = spawnPosition.Value;
         GetTree().CurrentScene.AddChild(enemy);
+        if (rare)
+            GetNode<NoticeCenter>("/root/NoticeCenter").Push(
+                $"{definition.DisplayName}가 나타났습니다! 잡으면 경험치를 많이 줍니다.", NoticeCenter.QuestCompleteColor);
     }
 
     private Vector3? RandomSpawnPositionAroundPlayer()

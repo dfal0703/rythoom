@@ -21,8 +21,8 @@ public sealed class AmmoMagazine
     private const double OverheatReloadMultiplier = 2.0;
     private double _depletionStartSeconds = double.NegativeInfinity;
 
-    private readonly int _maxAmmo;
-    private readonly double _reloadSeconds;
+    private int _maxAmmo;
+    private double _reloadSeconds;
     private double _reloadCompleteAtSeconds = double.NegativeInfinity;
     /// <summary>이번 재장전에 실제로 걸리는 시간(초) — 과열 등으로 배율이 곱해질 수
     /// 있어(StartReload의 durationMultiplier) _reloadSeconds(기본값)와 다를 수 있다.
@@ -50,6 +50,18 @@ public sealed class AmmoMagazine
         _maxAmmo = maxAmmo;
         _reloadSeconds = reloadSeconds;
         Ammo = maxAmmo;
+    }
+
+    /// <summary>탄창 크기를 바꾼다 — 늘어난 만큼 잔탄도 같이 늘고(탄창이 가득 차 있던 만큼 가득 차 있게),
+    /// 줄었으면 잔탄이 새 크기를 넘지 않게 자른다. fullReloadSeconds는 새 크기에서 빈 탄창을 다 채우는 기본
+    /// 재장전 시간이다(TryConsume의 자동 재장전이 쓴다).</summary>
+    public void SetMaxAmmo(int maxAmmo, double fullReloadSeconds)
+    {
+        maxAmmo = System.Math.Max(1, maxAmmo);
+        int gained = maxAmmo - _maxAmmo;
+        _maxAmmo = maxAmmo;
+        _reloadSeconds = fullReloadSeconds;
+        Ammo = gained > 0 ? System.Math.Min(_maxAmmo, Ammo + gained) : System.Math.Min(Ammo, _maxAmmo);
     }
 
     /// <summary>지금(nowSeconds) 기준 재장전 중인지 — 완료 시각을 지났으면 여기서

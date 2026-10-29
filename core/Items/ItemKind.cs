@@ -27,4 +27,17 @@ public enum ItemKind
     HitSpeed,
     /// <summary>피해를 받은 뒤의 무적 시간이 늘어난다.</summary>
     HitInvulnerability,
+
+    // 산탄총 전용 아이템 — 산탄총을 장착했을 때만 상자에서 나온다(ItemEffects.IsAvailableFor).
+
+    /// <summary>산탄총 탄(펠릿·지뢰)이 더 빨리 날아간다.</summary>
+    ShotgunBulletSpeed,
+    /// <summary>산탄총 탄창의 최대 잔탄이 늘어난다.</summary>
+    ShotgunMagazine,
+    /// <summary>한 번에 나가는 산탄(펠릿) 수가 늘어난다.</summary>
+    ShotgunPellets,
+    /// <summary>산탄이 덜 퍼진다.</summary>
+    ShotgunSpread,
+    /// <summary>재장전하는 동안 이동 속도가 오른다.</summary>
+    ShotgunReloadSpeed,
 }

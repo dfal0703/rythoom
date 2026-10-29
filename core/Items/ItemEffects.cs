@@ -77,6 +77,42 @@ public static class ItemEffects
     public const double HitInvulnerabilityPerLevel = 0.5;
     public static double HitInvulnerabilityBonusSeconds(int level) => HitInvulnerabilityPerLevel * level;
 
+    // 산탄총 전용 — 산탄총 탄은 펠릿(Projectile)과 지뢰(ShotgunMine) 모두 같은 효과를 받는다.
+    public const string ShotgunWeaponId = "shotgun";
+
+    /// <summary>탄속 — 단계당 이 비율만큼 탄이 빨라진다.</summary>
+    public const double BulletSpeedBonusPerLevel = 0.25;
+    public static double BulletSpeedMultiplier(int level) => 1.0 + BulletSpeedBonusPerLevel * level;
+
+    /// <summary>탄창 — 단계당 최대 잔탄이 이만큼 는다(늘어난 만큼 잔탄도 같이 찬다).</summary>
+    public const int MagazineBonusPerLevel = 2;
+    public static int MagazineBonus(int level) => MagazineBonusPerLevel * level;
+
+    /// <summary>산탄 개수 — 단계당 한 번에 나가는 펠릿이 이만큼 는다(개당 피해는 그대로).</summary>
+    public const int PelletBonusPerLevel = 1;
+    public static int PelletBonus(int level) => PelletBonusPerLevel * level;
+
+    /// <summary>탄퍼짐 — 단계당 퍼짐 각도가 이 비율만큼 줄고, MinSpreadMultiplier 밑으로는 내려가지 않는다.</summary>
+    public const double SpreadReductionPerLevel = 0.15;
+    public const double MinSpreadMultiplier = 0.4;
+    public static double SpreadMultiplier(int level) => System.Math.Max(MinSpreadMultiplier, 1.0 - SpreadReductionPerLevel * level);
+
+    /// <summary>재장전 중 이동 속도 — 단계당 이 비율만큼 오른다.</summary>
+    public const double ReloadSpeedBonusPerLevel = 0.2;
+    public static double ReloadSpeedBonus(int level) => ReloadSpeedBonusPerLevel * level;
+
+    /// <summary>이 아이템이 특정 무기 전용이면 그 무기 ID, 아니면 null.</summary>
+    public static string? WeaponOf(ItemKind item) => item switch
+    {
+        ItemKind.ShotgunBulletSpeed or ItemKind.ShotgunMagazine or ItemKind.ShotgunPellets
+            or ItemKind.ShotgunSpread or ItemKind.ShotgunReloadSpeed => ShotgunWeaponId,
+        _ => null,
+    };
+
+    /// <summary>지금 장착한 무기로 이 아이템이 상자에서 나올 수 있는지 — 무기 전용 아이템은 그 무기일 때만.</summary>
+    public static bool IsAvailableFor(ItemKind item, string? equippedWeaponId) =>
+        WeaponOf(item) is not { } weaponId || weaponId == equippedWeaponId;
+
     /// <summary>아이템 종류마다 고정된 희귀도 — 상자에서 나올 확률(RarityInfo.ItemWeight)과 카드 색이 이걸로 정해진다.</summary>
     public static Rarity RarityOf(ItemKind item) => item switch
     {
@@ -88,6 +124,11 @@ public static class ItemEffects
         ItemKind.Shield => Rarity.Rare,
         ItemKind.HitSpeed => Rarity.Rare,
         ItemKind.HitInvulnerability => Rarity.Rare,
+        ItemKind.ShotgunBulletSpeed => Rarity.Common,
+        ItemKind.ShotgunSpread => Rarity.Rare,
+        ItemKind.ShotgunMagazine => Rarity.Rare,
+        ItemKind.ShotgunReloadSpeed => Rarity.Rare,
+        ItemKind.ShotgunPellets => Rarity.Epic,
         ItemKind.Execute => Rarity.Epic,
         ItemKind.Missile => Rarity.Epic,
         ItemKind.Revive => Rarity.Legendary,

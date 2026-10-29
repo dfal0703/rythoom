@@ -16,7 +16,7 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public partial class TreasureChest : StaticBody3D, IDamageable
 {
-    [Export] public double MaxHealth = 80.0;
+    [Export] public double MaxHealth = 240.0;
     [Export] public Vector3 BodySize = new(1.2f, 0.9f, 0.9f);
     [Export] public float BarWidth = 1.4f;
     [Export] public float BarHeight = 0.14f;

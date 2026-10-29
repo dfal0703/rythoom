@@ -1,3 +1,5 @@
+using Godot;
+
 namespace Rythoom.Adapter.Interaction;
 
 /// <summary>
@@ -20,6 +22,10 @@ public interface IInteractable
     /// 제단의 "활성화됨"/"비활성화됨") — 항상 상호작용 가능한 오브젝트(무기 제단,
     /// 포탈)는 기본값(null)을 그대로 둬서 안내창에 세 번째 줄이 안 생기게 한다.</summary>
     string? StatusLabel => null;
+
+    /// <summary>조준 판정에 쓰는 기준점이 노드 원점(보통 바닥)에서 얼마나 위에 있는지 — 바닥에 놓인 낮은
+    /// 오브젝트를 정면으로 가까이서 볼 때도 조준 각도 안에 들어오게 한다. 기본값은 오프셋 없음.</summary>
+    Vector3 InteractionOffset => Vector3.Zero;
 
     void Interact();
 }

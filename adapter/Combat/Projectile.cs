@@ -41,8 +41,9 @@ public partial class Projectile : Area3D
     private float _elapsed;
     private float _traveledDistance;
 
-    public void Configure(Vector3 direction, double damage, string elementId, bool burning = false)
+    public void Configure(Vector3 direction, double damage, string elementId, bool burning = false, float speedMultiplier = 1f)
     {
+        Speed *= speedMultiplier;
         Direction = direction.Normalized();
         Damage = damage;
         ElementId = elementId;

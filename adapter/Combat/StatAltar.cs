@@ -16,7 +16,7 @@ namespace Rythoom.Adapter.Combat;
 public partial class StatAltar : Node3D
 {
     [Export] public float Radius = 3.5f;
-    [Export] public float ChargeSeconds = 4f;
+    [Export] public float ChargeSeconds = 6f;
     [Export] public float DrainRate = 0.5f;
     /// <summary>이 높이 차(m) 이상 위/아래에 있으면 범위 안으로 치지 않는다 — 절벽 위/아래에서 평면
     /// 거리만 맞아 충전되는 걸 막는다.</summary>

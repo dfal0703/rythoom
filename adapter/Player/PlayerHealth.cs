@@ -1,6 +1,7 @@
 using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Combat;
+using Rythoom.Core.Combat;
 using Rythoom.Core.Items;
 
 namespace Rythoom.Adapter.Player;
@@ -19,7 +20,9 @@ namespace Rythoom.Adapter.Player;
 /// delta 누적이라 일시정지 중에는 멈춘다). "흡혈"은 Heal로 체력을 채운다. "부활"은 체력이 0이 되는
 /// 순간 Died를 발신하는 대신 부활 횟수를 하나 쓰고(TryRevive) 체력 일부로 되살아나 잠시 무적이 되며
 /// 주변 몬스터를 밀어낸다. 스탯 "회피 확률"은 피해를 통째로 피하고(Dodged 신호), 아이템 "질주"는 피해를 받으면
-/// 잠시 이동 속도를 올린다(HitSpeedMultiplier — FpsController가 읽는다).</summary>
+/// 잠시 이동 속도를 올린다(HitSpeedMultiplier — FpsController가 읽는다). 독가시 덤불(PoisonThornBush)이 거는
+/// 중독(ApplyPoison)은 PoisonBush.TickSeconds마다 지속 피해를 주고, 보호막과 회피를 무시하지만 부활 직후의 무적은
+/// 통한다.</summary>
 public partial class PlayerHealth : Node
 {
     /// <summary>스탯 보너스를 뺀 기본 최대 체력 — 에디터에서 조정하는 값. 보너스가 붙은 실제
@@ -48,6 +51,10 @@ public partial class PlayerHealth : Node
     [Signal]
     public delegate void DodgedEventHandler();
 
+    /// <summary>중독이 걸리거나 풀릴 때 발신(걸리면 true) — ScreenFlash가 화면 가장자리를 초록빛으로 물들인다.</summary>
+    [Signal]
+    public delegate void PoisonChangedEventHandler(bool poisoned);
+
     /// <summary>체력이 0 이하가 되는 순간 한 번만 발신 — DeathScreen이 구독해서
     /// 게임을 멈추고 사망 화면을 띄운다.</summary>
     [Signal]
@@ -58,6 +65,13 @@ public partial class PlayerHealth : Node
     private double _shieldTimer;
     private double _invulnerableSeconds;
     private double _hitSpeedSeconds;
+    private double _poisonDps;
+    private double _poisonRemaining;
+    private double _poisonTickTimer;
+    private bool _poisonActive;
+
+    /// <summary>지금 중독 상태인지.</summary>
+    public bool IsPoisoned => _poisonActive;
 
     /// <summary>이동 속도에 곱하는 배율 — "질주" 아이템으로 피해를 받은 뒤 지속시간 동안만 1보다 크다.</summary>
     public double HitSpeedMultiplier => _hitSpeedSeconds > 0.0
@@ -131,6 +145,7 @@ public partial class PlayerHealth : Node
             _invulnerableSeconds -= delta;
         if (_hitSpeedSeconds > 0.0)
             _hitSpeedSeconds -= delta;
+        TickPoison(delta);
         TickShield(delta);
 
         double regen = _gameManager.Progression.Stats.HealthRegenPerSecond;
@@ -189,14 +204,76 @@ public partial class PlayerHealth : Node
         EmitSignal(SignalName.Damaged, amount);
         EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
 
-        if (CurrentHealth <= 0.0 && !IsDead)
-        {
-            if (TryRevive())
-                return;
+        CheckDeath();
+    }
 
-            IsDead = true;
-            EmitSignal(SignalName.Died);
+    /// <summary>체력이 0이 되었으면 부활 아이템을 쓰고, 없으면 사망 처리한다.</summary>
+    private void CheckDeath()
+    {
+        if (CurrentHealth > 0.0 || IsDead)
+            return;
+        if (TryRevive())
+            return;
+
+        IsDead = true;
+        ClearPoison();
+        EmitSignal(SignalName.Died);
+    }
+
+    /// <summary>중독을 건다(독가시 덤불) — 이미 걸려 있으면 지속시간을 갱신한다(세기는 더 센 쪽).</summary>
+    public void ApplyPoison(double damagePerSecond, double seconds)
+    {
+        if (IsDead || damagePerSecond <= 0.0 || seconds <= 0.0)
+            return;
+
+        _poisonDps = _poisonActive ? Mathf.Max(_poisonDps, damagePerSecond) : damagePerSecond;
+        _poisonRemaining = Mathf.Max(_poisonRemaining, seconds);
+        if (!_poisonActive)
+        {
+            _poisonActive = true;
+            _poisonTickTimer = 0.0;
+            EmitSignal(SignalName.PoisonChanged, true);
         }
+    }
+
+    private void ClearPoison()
+    {
+        _poisonRemaining = 0.0;
+        _poisonDps = 0.0;
+        if (!_poisonActive)
+            return;
+
+        _poisonActive = false;
+        EmitSignal(SignalName.PoisonChanged, false);
+    }
+
+    private void TickPoison(double delta)
+    {
+        if (!_poisonActive)
+            return;
+
+        _poisonRemaining -= delta;
+        _poisonTickTimer += delta;
+        if (_poisonTickTimer >= PoisonBush.TickSeconds)
+        {
+            _poisonTickTimer -= PoisonBush.TickSeconds;
+            TakePoisonDamage(_poisonDps * PoisonBush.TickSeconds);
+        }
+
+        if (_poisonRemaining <= 0.0)
+            ClearPoison();
+    }
+
+    /// <summary>중독 틱 피해 — 방어력 배율만 받고 회피·보호막·"질주" 발동은 거치지 않는다.</summary>
+    private void TakePoisonDamage(double amount)
+    {
+        amount *= _gameManager.Progression.Stats.DamageTakenMultiplier;
+        if (amount <= 0.0 || CurrentHealth <= 0.0 || _invulnerableSeconds > 0.0)
+            return;
+
+        CurrentHealth = Mathf.Max(0.0, CurrentHealth - amount);
+        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
+        CheckDeath();
     }
 
     /// <summary>부활 아이템이 남아 있으면 하나 쓰고 최대 체력의 일부로 되살아난다 — 잠시 무적이 되고(그동안
@@ -209,6 +286,7 @@ public partial class PlayerHealth : Node
 
         int remaining = items.Consume(ItemKind.Revive);
         CurrentHealth = MaxHealth * ItemEffects.ReviveHealthFraction;
+        ClearPoison();
         _invulnerableSeconds = ItemEffects.ReviveInvulnerableSeconds;
         // 아이템 바 갱신 + 보호막 재충전(OnItemsChanged)도 이 신호가 맡는다.
         _gameManager.EmitSignal(GameManager.SignalName.ItemsChanged);

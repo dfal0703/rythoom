@@ -8,6 +8,7 @@
 [ext_resource type="Resource" path="res://resources/enemies/basic.tres" id="6"]
 [ext_resource type="Script" path="res://adapter/Combat/ProceduralArena.cs" id="7"]
 [ext_resource type="Resource" path="res://resources/enemies/legion.tres" id="8"]
+[ext_resource type="Resource" path="res://resources/enemies/golden.tres" id="9"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.38, 0.62, 0.88, 1)
@@ -43,6 +44,7 @@ script = ExtResource("7")
 script = ExtResource("4")
 EnemyScene = ExtResource("5")
 EnemyResourceOverride = ExtResource("6")
+RareEnemyResource = ExtResource("9")
 
 [node name="LegionEnemySpawner" type="Node3D" parent="ProceduralArena"]
 script = ExtResource("4")

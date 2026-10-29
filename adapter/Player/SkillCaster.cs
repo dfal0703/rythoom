@@ -3,6 +3,7 @@ using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Combat;
 using Rythoom.Core.Combat;
+using Rythoom.Core.Items;
 using Rythoom.Core.Rhythm;
 
 namespace Rythoom.Adapter.Player;
@@ -187,18 +188,44 @@ public sealed class SkillCaster
             ? shotgunDef.MaxAmmo
             : 10; // 리소스 로드 실패 시 안전망 기본값.
 
-        int shotgunMaxReloadCycles = CeilDiv(shotgunMaxAmmo, ShotgunPelletsPerReloadCycle);
+        _shotgunBaseMaxAmmo = shotgunMaxAmmo;
 
         // AmmoMagazine 생성자의 기본 reloadSeconds는 "완전히 빈 탄창"(=최대 사이클 수)
         // 기준 총 재장전 시간이어야 한다 — 그래야 탄 소진 자동 트리거(TryConsume, 항상
         // 완전히 빈 상태에서 시작)가 RequestReload의 override 계산과 정확히 같은
         // 결과를 낸다(RequestReload 주석 참고).
-        double shotgunFullReloadSeconds = ShotgunReloadOpenBaselineSeconds + ShotgunReloadCloseBaselineSeconds
-            + ShotgunReloadPumpBaselineTime + shotgunMaxReloadCycles * ShotgunReloadPerCycleSeconds;
-        _shotgunAmmo = new AmmoMagazine(shotgunMaxAmmo, shotgunFullReloadSeconds);
+        _shotgunAmmo = new AmmoMagazine(shotgunMaxAmmo, FullReloadSeconds(shotgunMaxAmmo));
     }
 
     private static int CeilDiv(int value, int divisor) => (value + divisor - 1) / divisor;
+
+    /// <summary>탄창 기본 크기(shotgun.tres) — 아이템 "확장 탄창"이 여기에 더해진다.</summary>
+    private int _shotgunBaseMaxAmmo;
+
+    /// <summary>"확장 탄창" 아이템 단계에 맞춰 탄창 크기를 맞춘다 — 크기가 바뀔 때만 AmmoMagazine을 갱신하고, 기본
+    /// 재장전 시간(빈 탄창을 다 채우는 시간)도 새 크기의 사이클 수로 다시 계산한다.</summary>
+    private void SyncMagazineSize()
+    {
+        int desired = _shotgunBaseMaxAmmo
+            + ItemEffects.MagazineBonus(_gameManager.Progression.Items.LevelOf(ItemKind.ShotgunMagazine));
+        if (desired == _shotgunAmmo.MaxAmmo)
+            return;
+
+        _shotgunAmmo.SetMaxAmmo(desired, FullReloadSeconds(desired));
+    }
+
+    private static double FullReloadSeconds(int maxAmmo) =>
+        ShotgunReloadOpenBaselineSeconds + ShotgunReloadCloseBaselineSeconds
+        + ShotgunReloadPumpBaselineTime + CeilDiv(maxAmmo, ShotgunPelletsPerReloadCycle) * ShotgunReloadPerCycleSeconds;
+
+    /// <summary>산탄총 전용 아이템 단계(탄속·퍼짐·개수)를 한 번에 읽는다.</summary>
+    private (float SpeedMultiplier, double SpreadMultiplier, int PelletBonus) ShotgunItemModifiers()
+    {
+        var items = _gameManager.Progression.Items;
+        return ((float)ItemEffects.BulletSpeedMultiplier(items.LevelOf(ItemKind.ShotgunBulletSpeed)),
+            ItemEffects.SpreadMultiplier(items.LevelOf(ItemKind.ShotgunSpread)),
+            ItemEffects.PelletBonus(items.LevelOf(ItemKind.ShotgunPellets)));
+    }
 
     /// <summary>이 스킬을 이번 판에서 몇 번 강화했는지(SkillEnhancements) — 강화에 따라 달라지는
     /// 수치는 SkillEnhancementEffects에서 이 값으로 읽는다.</summary>
@@ -287,6 +314,9 @@ public sealed class SkillCaster
     /// 매 프레임 탄창을 강제로 가득 채워서 "난사 중엔 항상 풀탄창"을 보장한다.</summary>
     public void Tick(double nowSeconds)
     {
+        SyncMagazineSize();
+        _gameManager.WeaponReloading = _shotgunAmmo.IsReloading(nowSeconds);
+
         int sprayLevel = EnhancementLevel(ShotgunSprayId);
         bool sprayActive = _buffs.CurrentTier(ShotgunSprayId, nowSeconds) > 0;
         if (sprayActive)
@@ -426,12 +456,15 @@ public sealed class SkillCaster
         Vector3 aimDirection = ComputeAimDirection(spawnPosition);
         TriggerFireEffects(recoilStrength, muzzleFlashScale);
 
+        var (speedMultiplier, spreadMultiplier, pelletBonus) = ShotgunItemModifiers();
+        pelletCount += pelletBonus;
+
         for (int i = 0; i < pelletCount; i++)
         {
-            Vector3 direction = RandomSpreadDirection(aimDirection, weapon.SpreadDegrees);
+            Vector3 direction = RandomSpreadDirection(aimDirection, weapon.SpreadDegrees * spreadMultiplier);
 
             var pellet = _projectileScene.Instantiate<Projectile>();
-            pellet.Configure(direction, damagePerPellet, weapon.Id, burning);
+            pellet.Configure(direction, damagePerPellet, weapon.Id, burning, speedMultiplier);
             // GlobalPosition은 트리에 들어간 뒤에 설정해야 함 — Godot 4에서 트리 밖 노드에
             // GlobalPosition을 쓰면 조용히 무시되고 (0,0,0)에 생성됨.
             _controller.GetTree().CurrentScene.AddChild(pellet);
@@ -456,8 +489,9 @@ public sealed class SkillCaster
         Vector3 aimDirection = ComputeAimDirection(spawnPosition);
         TriggerFireEffects(recoilStrength, muzzleFlashScale);
 
-        int pelletCount = Mathf.Max(1, Mathf.RoundToInt(basePelletCount * ShotgunMinePelletCountMultiplier));
-        double spreadDegrees = weapon.SpreadDegrees * ShotgunMineSpreadMultiplier;
+        var (speedMultiplier, spreadMultiplier, pelletBonus) = ShotgunItemModifiers();
+        int pelletCount = Mathf.Max(1, Mathf.RoundToInt((basePelletCount + pelletBonus) * ShotgunMinePelletCountMultiplier));
+        double spreadDegrees = weapon.SpreadDegrees * ShotgunMineSpreadMultiplier * spreadMultiplier;
         double mineDamage = damagePerPellet * ShotgunMineDamageMultiplier * SkillDamageMultiplier(ShotgunMineId);
         int mineLevel = EnhancementLevel(ShotgunMineId);
         float explosionRadius = (float)SkillEnhancementEffects.MineExplosionRadius(mineLevel);
@@ -468,7 +502,7 @@ public sealed class SkillCaster
             Vector3 direction = RandomSpreadDirection(aimDirection, spreadDegrees);
 
             var mine = _shotgunMineScene.Instantiate<ShotgunMine>();
-            mine.Configure(direction, mineDamage, weapon.Id, explosionRadius, aftershock);
+            mine.Configure(direction, mineDamage, weapon.Id, explosionRadius, aftershock, speedMultiplier);
             _controller.GetTree().CurrentScene.AddChild(mine);
             mine.GlobalPosition = spawnPosition;
         }

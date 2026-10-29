@@ -89,8 +89,9 @@ public partial class ShotgunMine : Area3D
     private float _aftershockCountdown = -1f;
 
     public void Configure(Vector3 direction, double damage, string weaponId,
-        float? explosionRadius = null, double aftershockMultiplier = 0.0)
+        float? explosionRadius = null, double aftershockMultiplier = 0.0, float speedMultiplier = 1f)
     {
+        Speed *= speedMultiplier;
         Direction = direction.Normalized();
         Damage = damage;
         WeaponId = weaponId;

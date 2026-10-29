@@ -2,6 +2,7 @@ using System;
 using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Combat;
+using Rythoom.Core.Items;
 
 namespace Rythoom.Adapter.Player;
 
@@ -99,14 +100,17 @@ public partial class FpsController : CharacterBody3D
     private GameManager _gameManager = null!;
     private PlayerHealth? _playerHealth;
 
-    /// <summary>스탯 제단의 이동 속도 보너스(와 "질주" 아이템의 피격 가속)가 반영된 실제 이동 속도(m/s).</summary>
+    /// <summary>스탯 제단의 이동 속도 보너스(와 "질주" 아이템의 피격 가속, "재장전 질주" 아이템의 재장전 중 가속)가 반영된 실제 이동 속도(m/s).</summary>
     public float EffectiveMoveSpeed
     {
         get
         {
             _playerHealth ??= GetNodeOrNull<PlayerHealth>("Health");
             double hitSpeed = _playerHealth?.HitSpeedMultiplier ?? 1.0;
-            return MoveSpeed * (float)(_gameManager.Progression.Stats.MoveSpeedMultiplier * hitSpeed);
+            double reloadSpeed = _gameManager.WeaponReloading
+                ? 1.0 + ItemEffects.ReloadSpeedBonus(_gameManager.Progression.Items.LevelOf(ItemKind.ShotgunReloadSpeed))
+                : 1.0;
+            return MoveSpeed * (float)(_gameManager.Progression.Stats.MoveSpeedMultiplier * hitSpeed * reloadSpeed);
         }
     }
 

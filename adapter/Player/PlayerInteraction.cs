@@ -74,7 +74,7 @@ public partial class PlayerInteraction : Node
             if (node is not IInteractable interactable || node is not Node3D node3D)
                 continue;
 
-            Vector3 toObject = node3D.GlobalPosition - origin;
+            Vector3 toObject = node3D.GlobalPosition + interactable.InteractionOffset - origin;
             float distance = toObject.Length();
             if (distance < 0.01f || distance > MaxDistance)
                 continue;
