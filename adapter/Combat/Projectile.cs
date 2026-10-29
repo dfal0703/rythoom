@@ -93,7 +93,7 @@ public partial class Projectile : Area3D
 
     private void OnBodyEntered(Node3D body)
     {
-        if (body.IsInGroup("player"))
+        if (body.IsInGroup(Groups.Player))
             return;
 
         if (body is IDamageable target)

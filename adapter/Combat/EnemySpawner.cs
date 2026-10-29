@@ -73,7 +73,7 @@ public partial class EnemySpawner : Node3D
     public override void _Ready()
     {
         _enemyScene = EnemyScene ?? GD.Load<PackedScene>("res://scenes/enemy.tscn");
-        _player = GetTree().GetFirstNodeInGroup("player") as Node3D
+        _player = GetTree().GetFirstNodeInGroup(Groups.Player) as Node3D
             ?? throw new System.InvalidOperationException("[EnemySpawner] \"player\" 그룹 노드를 찾을 수 없음");
         _timer = SpawnIntervalSeconds;
         _active = StartActive;
@@ -107,7 +107,7 @@ public partial class EnemySpawner : Node3D
 
         _timer = SpawnIntervalSeconds;
 
-        if (GetTree().GetNodesInGroup("monster").Count >= MaxActiveMonsters)
+        if (GetTree().GetNodesInGroup(Groups.Monster).Count >= MaxActiveMonsters)
             return; // 상한 도달 — 이번 타이밍은 건너뛰고 다음 간격에 다시 확인.
 
         SpawnEnemy();
@@ -124,7 +124,7 @@ public partial class EnemySpawner : Node3D
 
         var enemy = _enemyScene.Instantiate<Enemy>();
         bool rare = RareEnemyResource is not null && GD.Randf() < RareSpawnChance
-            && GetTree().GetFirstNodeInGroup(Enemy.GoldenGroup) is null;
+            && GetTree().GetFirstNodeInGroup(Groups.GoldenMonster) is null;
         var definition = (rare ? RareEnemyResource! : EnemyResourceOverride ?? GD.Load<EnemyResource>("res://resources/enemies/basic.tres")).ToCore();
         if (GrowsStronger && !rare)
             definition = LegionScaling.Scale(definition, _gameManager.LegionStrengthStep);
@@ -135,7 +135,7 @@ public partial class EnemySpawner : Node3D
         enemy.Position = spawnPosition.Value;
         GetTree().CurrentScene.AddChild(enemy);
         if (rare)
-            GetNode<NoticeCenter>("/root/NoticeCenter").Push(
+            NoticeCenter.Of(this).Push(
                 $"{definition.DisplayName}가 나타났습니다! 잡으면 경험치를 많이 줍니다.", NoticeCenter.QuestCompleteColor);
     }
 

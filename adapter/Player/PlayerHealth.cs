@@ -65,6 +65,7 @@ public partial class PlayerHealth : Node
     private double _shieldTimer;
     private double _invulnerableSeconds;
     private double _hitSpeedSeconds;
+    private int _shieldLevel;
     private double _poisonDps;
     private double _poisonRemaining;
     private double _poisonTickTimer;
@@ -77,6 +78,12 @@ public partial class PlayerHealth : Node
     public double HitSpeedMultiplier => _hitSpeedSeconds > 0.0
         ? 1.0 + ItemEffects.HitSpeedBonus(_gameManager.Progression.Items.LevelOf(ItemKind.HitSpeed))
         : 1.0;
+
+    /// <summary>"질주" 효과의 화면 연출 세기(0~1) — 효과가 도는 동안은 1, 끝나기 직전 HitSpeedFadeOutSeconds 동안 0으로
+    /// 줄어든다. 켜질 때는 바로 1이라, 받는 쪽(FpsController)이 서서히 따라가도록 다듬는다.</summary>
+    public double HitSpeedEnvelope => _hitSpeedSeconds <= 0.0
+        ? 0.0
+        : System.Math.Min(1.0, _hitSpeedSeconds / ItemEffects.HitSpeedFadeOutSeconds);
 
     /// <summary>부활 직후의 무적 시간이 남아 있는지.</summary>
     public bool IsInvulnerable => _invulnerableSeconds > 0.0;
@@ -99,15 +106,24 @@ public partial class PlayerHealth : Node
         _gameManager.ItemsChanged -= OnItemsChanged;
     }
 
-    /// <summary>보호막 아이템을 얻거나 강화했을 때(또는 새 판 초기화) 보호막을 새 최대치로 즉시 채우고
-    /// 쿨타임을 처음부터 센다. 아이템이 없으면 보호막도 없다.</summary>
+    /// <summary>아이템이 바뀌었을 때(획득·강화·새 판 초기화) — 보호막 단계가 달라졌을 때만 보호막을 새 최대치로 즉시 채우고
+    /// 쿨타임을 처음부터 센다(다른 아이템을 얻는다고 보호막이 공짜로 다시 차지 않게). 아이템이 없으면 보호막도 없다.</summary>
     private void OnItemsChanged()
     {
         int level = _gameManager.Progression.Items.LevelOf(ItemKind.Shield);
-        MaxShield = ItemEffects.ShieldAmount(level);
+        if (level != _shieldLevel)
+        {
+            _shieldLevel = level;
+            MaxShield = ItemEffects.ShieldAmount(level);
+            RefillShield();
+        }
+        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
+    }
+
+    private void RefillShield()
+    {
         Shield = MaxShield;
         _shieldTimer = 0.0;
-        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
     }
 
     /// <summary>체력을 amount만큼 회복한다(최대 체력까지). 죽었거나 0 이하면 아무 일도 안 한다.</summary>
@@ -167,8 +183,7 @@ public partial class PlayerHealth : Node
         if (_shieldTimer < ItemEffects.ShieldCooldownSeconds(level))
             return;
 
-        _shieldTimer = 0.0;
-        Shield = MaxShield;
+        RefillShield();
         EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
     }
 
@@ -288,11 +303,12 @@ public partial class PlayerHealth : Node
         CurrentHealth = MaxHealth * ItemEffects.ReviveHealthFraction;
         ClearPoison();
         _invulnerableSeconds = ItemEffects.ReviveInvulnerableSeconds;
-        // 아이템 바 갱신 + 보호막 재충전(OnItemsChanged)도 이 신호가 맡는다.
+        RefillShield();
+        // 아이템 바를 다시 그린다(부활 단계가 하나 줄었다).
         _gameManager.EmitSignal(GameManager.SignalName.ItemsChanged);
         ShoveNearbyMonsters();
 
-        GetNode<NoticeCenter>("/root/NoticeCenter").Push(
+        NoticeCenter.Of(this).Push(
             remaining > 0 ? $"부활했습니다! (남은 부활 {remaining}회)" : "부활했습니다!", NoticeCenter.QuestCompleteColor);
         return true;
     }
@@ -300,7 +316,7 @@ public partial class PlayerHealth : Node
     private void ShoveNearbyMonsters()
     {
         Vector3 origin = (GetParent() as Node3D)?.GlobalPosition ?? Vector3.Zero;
-        foreach (Node node in GetTree().GetNodesInGroup("monster"))
+        foreach (Node node in GetTree().GetNodesInGroup(Groups.Monster))
         {
             if (node is Enemy enemy && enemy.GlobalPosition.DistanceTo(origin) <= ItemEffects.ReviveShoveRadius)
                 enemy.Shove(origin, (float)ItemEffects.ReviveShoveSpeed);

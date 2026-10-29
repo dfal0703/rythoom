@@ -68,8 +68,8 @@ public partial class GuideMonster : StaticBody3D, IDamageable, IInteractable
 
     public override void _Ready()
     {
-        AddToGroup("damageable");
-        AddToGroup("interactable");
+        AddToGroup(Groups.Damageable);
+        AddToGroup(Groups.Interactable);
         SetupIcon();
         _hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
     }

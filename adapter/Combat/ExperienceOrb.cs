@@ -15,7 +15,6 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public partial class ExperienceOrb : Node3D
 {
-    public const string OrbGroup = "experience_orb";
     public const int MaxOrbs = 200;
 
     [Export] public float BasePickupRange = 3.5f;
@@ -52,7 +51,7 @@ public partial class ExperienceOrb : Node3D
         {
             ExperienceOrb? nearest = null;
             float nearestDistance = float.MaxValue;
-            foreach (Node node in tree.GetNodesInGroup(OrbGroup))
+            foreach (Node node in tree.GetNodesInGroup(Groups.ExperienceOrb))
             {
                 if (node is not ExperienceOrb orb || orb._collected)
                     continue;
@@ -85,7 +84,7 @@ public partial class ExperienceOrb : Node3D
     public override void _Ready()
     {
         _liveCount++;
-        AddToGroup(OrbGroup);
+        AddToGroup(Groups.ExperienceOrb);
         _gameManager = GetNode<GameManager>("/root/GameManager");
         _bobPhase = GD.Randf() * Mathf.Tau;
         _speed = MagnetStartSpeed;
@@ -122,7 +121,7 @@ public partial class ExperienceOrb : Node3D
         if (_collected)
             return;
 
-        _player ??= GetTree().GetFirstNodeInGroup("player") as Node3D;
+        _player ??= GetTree().GetFirstNodeInGroup(Groups.Player) as Node3D;
         if (_player is null)
             return;
 

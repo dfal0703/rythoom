@@ -125,7 +125,7 @@ public partial class ProceduralArena : Node3D
 	/// <summary>숲 맵의 지형 기믹 — 독가시 덤불(PoisonThornBush)의 개수와 간격. 0이면 이 맵에는 덤불이 없다. 시작
 	/// 지점에서 PoisonBushSpawnClearance 이상, 다른 오브젝트(제단·샘·상자)와는 반경에 PoisonBushClearance를 더한 거리
 	/// 이상 떨어뜨려 상호작용 자리를 덮지 않게 한다.</summary>
-	[Export] public int PoisonBushCount = 14;
+	[Export] public int PoisonBushCount = 28;
 	[Export] public float PoisonBushRadius = 2f;
 	[Export] public float PoisonBushSpawnClearance = 14f;
 	[Export] public float PoisonBushMinSpacing = 16f;

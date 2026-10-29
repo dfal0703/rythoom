@@ -13,8 +13,6 @@ namespace Rythoom.Adapter.Player;
 /// </summary>
 public partial class ItemAbilityRunner : Node
 {
-    public const string Group = "item_ability_runner";
-
     private GameManager _gameManager = null!;
     private Node3D _player = null!;
     private double _timeStopTimer;
@@ -22,18 +20,25 @@ public partial class ItemAbilityRunner : Node
 
     public override void _Ready()
     {
-        AddToGroup(Group);
+        AddToGroup(Groups.ItemAbilityRunner);
         _gameManager = GetNode<GameManager>("/root/GameManager");
         _player = GetParent<Node3D>();
     }
 
     /// <summary>쿨타임이 찬 비율(0~1) — 쿨타임이 있는 아이템이 아니거나 아직 없으면 0.</summary>
-    public double CooldownRatio(ItemKind item) => item switch
+    public double CooldownRatio(ItemKind item)
     {
-        ItemKind.TimeStop => System.Math.Clamp(_timeStopTimer / ItemEffects.TimeStopCooldownSeconds, 0.0, 1.0),
-        ItemKind.Missile => System.Math.Clamp(_missileTimer / ItemEffects.MissileCooldownSeconds, 0.0, 1.0),
-        _ => 0.0,
-    };
+        if (ItemEffects.CooldownSecondsOf(item) is not { } cooldown)
+            return 0.0;
+
+        double elapsed = item switch
+        {
+            ItemKind.TimeStop => _timeStopTimer,
+            ItemKind.Missile => _missileTimer,
+            _ => 0.0,
+        };
+        return System.Math.Clamp(elapsed / cooldown, 0.0, 1.0);
+    }
 
     public override void _Process(double delta)
     {

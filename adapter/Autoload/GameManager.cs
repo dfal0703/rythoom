@@ -99,6 +99,9 @@ public partial class GameManager : Node
     /// 문구(BattleObjectiveHud)를 다음 목표로 바꾼다. 보스 소환 자체는 검은색 제단
     /// (BlackAltar)의 별도 TODO.</summary>
     public const int NormalMonsterKillTarget = 100;
+
+    /// <summary>상자를 부쉈는데 더 줄 아이템이 없을 때 대신 주는 경험치(상자를 부순 보람이 남게).</summary>
+    public const double ChestFallbackExperience = 10.0;
     public const double BossPromptDelaySeconds = 2.5;
 
     public int NormalMonsterKillCount { get; private set; }
@@ -185,7 +188,7 @@ public partial class GameManager : Node
             if (!_legionWarningPushed && LegionRemainingSeconds <= LegionWarningThresholdSeconds)
             {
                 _legionWarningPushed = true;
-                GetNode<NoticeCenter>("/root/NoticeCenter").Push("잠시후 재앙의 군단이 소환됩니다.", NoticeCenter.WarningColor);
+                NoticeCenter.Of(this).Push("잠시후 재앙의 군단이 소환됩니다.", NoticeCenter.WarningColor);
             }
 
             if (_legionElapsedSeconds >= LegionCountdownSeconds)
@@ -198,7 +201,7 @@ public partial class GameManager : Node
             if (step > LegionStrengthStep)
             {
                 LegionStrengthStep = step;
-                GetNode<NoticeCenter>("/root/NoticeCenter").Push($"재앙의 군단이 더 강해졌습니다. (강화 {step})", NoticeCenter.WarningColor);
+                NoticeCenter.Of(this).Push($"재앙의 군단이 더 강해졌습니다. (강화 {step})", NoticeCenter.WarningColor);
             }
         }
 
@@ -223,7 +226,7 @@ public partial class GameManager : Node
     {
         LegionActive = true;
         EmitSignal(SignalName.LegionTimerElapsed);
-        GetNode<NoticeCenter>("/root/NoticeCenter").Push("재앙의 군단이 소환되었습니다!", NoticeCenter.WarningColor);
+        NoticeCenter.Of(this).Push("재앙의 군단이 소환되었습니다!", NoticeCenter.WarningColor);
     }
 
     /// <summary>배틀 관련 값만 초기 상태로 되돌린다(EquippedWeaponId 등 배틀 밖
@@ -273,7 +276,6 @@ public partial class GameManager : Node
 
         TimeStopRemaining = Mathf.Max(TimeStopRemaining, seconds);
         TimeStopTotal = TimeStopRemaining;
-        GetNode<NoticeCenter>("/root/NoticeCenter").Push("시간 정지!", NoticeCenter.QuestCompleteColor);
     }
 
     /// <summary>부서진 상자(TreasureChest)가 아이템을 내놓는다 — 받을지 말지 고르는 선택을 줄 세운다(다른
@@ -308,11 +310,17 @@ public partial class GameManager : Node
         if (!BattleTimersActive)
             return;
 
+        GrantExperience(amount);
+        OpenNextChoice();
+    }
+
+    /// <summary>경험치를 올리고 새로 도달한 레벨의 선택을 줄 세운다(열지는 않는다 — 선택을 여는 도중에도 불러도 안전하다).</summary>
+    private void GrantExperience(double amount)
+    {
         var reachedLevels = Progression.AddExperience(amount * Progression.Stats.ExperienceMultiplier);
         EmitSignal(SignalName.ExperienceChanged);
         foreach (int level in reachedLevels)
             _pendingChoices.Enqueue(new PendingChoice(ChoiceSource.LevelUp, level));
-        OpenNextChoice();
     }
 
     /// <summary>스탯 제단이 활성화됐을 때(StatAltar) 스탯 선택지를 요청한다 — 다른 선택이 열려
@@ -327,22 +335,21 @@ public partial class GameManager : Node
     }
 
     /// <summary>대기 중인 선택 중 선택지가 있는 첫 번째를 열어 LevelUpChoiceRequested를 발신한다.
-    /// 이미 선택 중이면 아무 것도 안 한다. 선택지가 없는 레벨업은 알림만 띄우고 넘어간다.</summary>
+    /// 이미 선택 중이면 아무 것도 안 한다. 선택지가 없는 레벨업은 그냥 넘어가고, 줄 서 있는 사이 줄 아이템이 바닥난
+    /// 상자는 ChestFallbackExperience만큼의 경험치로 대신한다.</summary>
     private void OpenNextChoice()
     {
         if (CurrentLevelUpChoices.Count > 0)
             return;
 
-        var notices = GetNode<NoticeCenter>("/root/NoticeCenter");
         while (_pendingChoices.Count > 0)
         {
             var pending = _pendingChoices.Dequeue();
             var choices = GenerateChoices(pending);
             if (choices.Count == 0)
             {
-                notices.Push(
-                    pending.Source == ChoiceSource.Chest ? "더 얻을 수 있는 아이템이 없습니다." : $"레벨 {pending.Level}",
-                    NoticeCenter.InfoColor);
+                if (pending.Source == ChoiceSource.Chest)
+                    GrantExperience(ChestFallbackExperience);
                 continue;
             }
 
@@ -364,7 +371,7 @@ public partial class GameManager : Node
         switch (pending.Source)
         {
             case ChoiceSource.StatAltar:
-                return StatChoicePolicy.Generate(_levelUpRandom);
+                return StatChoicePolicy.Generate(_levelUpRandom, Progression.Stats);
             case ChoiceSource.Chest:
                 return Progression.Items.Roll(_levelUpRandom, IsItemAvailable) is { } item
                     ? new[] { LevelUpChoice.Take(item), LevelUpChoice.Decline(item) }
@@ -380,7 +387,8 @@ public partial class GameManager : Node
     }
 
     /// <summary>열려 있는 선택지 중 index번째를 고른다. 적용한 뒤 대기 중인 다음 선택이 있으면
-    /// 이어서 연다(LevelUpChoiceRequested가 다시 발신된다).</summary>
+    /// 이어서 연다(LevelUpChoiceRequested가 다시 발신된다). 직접 고른 결과라 알림은 띄우지 않고, 값을 들고 있는
+    /// 소비처에게 바뀌었다는 신호만 보낸다.</summary>
     public void ChooseLevelUp(int index)
     {
         if (index < 0 || index >= CurrentLevelUpChoices.Count)
@@ -390,27 +398,16 @@ public partial class GameManager : Node
         CurrentLevelUpChoices = System.Array.Empty<LevelUpChoice>();
         Progression.Apply(choice);
 
-        var notices = GetNode<NoticeCenter>("/root/NoticeCenter");
         switch (choice.Kind)
         {
             case LevelUpChoiceKind.UnlockSheet:
                 EmitSignal(SignalName.SheetMusicChanged);
-                notices.Push($"악보 해금 : {SkillDescriptions.NameOf(choice.SkillId)}", NoticeCenter.QuestCompleteColor);
-                break;
-            case LevelUpChoiceKind.EnhanceSkill:
-                notices.Push($"스킬 강화 : {SkillDescriptions.NameOf(choice.SkillId)} Lv.{Progression.Enhancements.LevelOf(choice.SkillId)}", NoticeCenter.QuestCompleteColor);
                 break;
             case LevelUpChoiceKind.StatBoost:
                 EmitSignal(SignalName.StatsChanged);
-                notices.Push($"스탯 증가 : [{RarityInfo.NameOf(choice.Rarity)}] {StatDescriptions.IncreaseText(choice.Stat, choice.Rarity)}", NoticeCenter.QuestCompleteColor);
-                break;
-            case LevelUpChoiceKind.BoostDamage:
-                notices.Push($"피해 증가 : {SkillDescriptions.NameOf(choice.SkillId)} +{Progression.Enhancements.DamageBoostLevelOf(choice.SkillId) * SkillEnhancements.DamageBoostPerLevel * 100:0}%", NoticeCenter.QuestCompleteColor);
                 break;
             case LevelUpChoiceKind.TakeItem:
                 EmitSignal(SignalName.ItemsChanged);
-                notices.Push($"아이템 획득 : [{RarityInfo.NameOf(ItemEffects.RarityOf(choice.Item))}] {ItemDescriptions.NameOf(choice.Item)} Lv.{Progression.Items.LevelOf(choice.Item)}", NoticeCenter.QuestCompleteColor);
-                notices.Push(ItemDescriptions.SummaryOf(choice.Item), NoticeCenter.InfoColor);
                 break;
         }
 
@@ -445,7 +442,7 @@ public partial class GameManager : Node
 
         NormalMonsterObjectiveDone = true;
 
-        GetNode<NoticeCenter>("/root/NoticeCenter").Push(
+        NoticeCenter.Of(this).Push(
             $"목표 완료 : 일반 몬스터 처치 - {NormalMonsterKillCount}/{NormalMonsterKillTarget}",
             NoticeCenter.QuestCompleteColor);
 

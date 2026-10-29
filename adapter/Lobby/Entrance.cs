@@ -19,13 +19,13 @@ public partial class Entrance : Area3D, IInteractable
 
     public override void _Ready()
     {
-        AddToGroup("interactable");
+        AddToGroup(Groups.Interactable);
     }
 
     public void Interact()
     {
         GD.Print($"[Entrance] 입장 -> {NextScenePath}");
-        GetNode<NoticeCenter>("/root/NoticeCenter").Push("퀘스트 갱신됨", NoticeCenter.QuestCompleteColor);
+        NoticeCenter.Of(this).Push("퀘스트 갱신됨", NoticeCenter.QuestCompleteColor);
         GetTree().ChangeSceneToFile(NextScenePath);
     }
 }

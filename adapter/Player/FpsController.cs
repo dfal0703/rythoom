@@ -54,6 +54,13 @@ public partial class FpsController : CharacterBody3D
     private SettingsManager? _settings;
     private float _sensitivityMultiplier = 1.0f;
 
+    /// <summary>이동 속도가 잠깐 오르는 동안(TemporarySpeedBoostEnvelope) 시야각(FOV)이 이만큼(도) 넓어진다 — 빨라진
+    /// 느낌을 주는 연출. SpeedFovResponse는 시야각이 목표를 따라가는 빠르기(클수록 빠름).</summary>
+    [Export] public float SpeedFovKickDegrees = 7f;
+    [Export] public float SpeedFovResponse = 7f;
+
+    private float _baseFov;
+
     /// <summary>산탄총 발사 시 카메라 흔들림(SkillCaster.FireShotgunPellets/
     /// FireShotgunMines가 Shake() 호출) — 위치 오프셋에 더해 회전(롤+요) 흔들림을
     /// 준다. 마우스 시점이 실제로 쓰는 축은 피치(Camera.Rotation.X)뿐이라 그 축은
@@ -92,27 +99,38 @@ public partial class FpsController : CharacterBody3D
 
         _settings = GetNode<SettingsManager>("/root/SettingsManager");
         _sensitivityMultiplier = _settings.MouseSensitivity;
-        _settings.SettingsChanged += () => _sensitivityMultiplier = _settings.MouseSensitivity;
+        _settings.SettingsChanged += OnSettingsChanged;
 
         _gameManager = GetNode<GameManager>("/root/GameManager");
+        _baseFov = Camera.Fov;
     }
+
+    public override void _ExitTree()
+    {
+        if (_settings is not null)
+            _settings.SettingsChanged -= OnSettingsChanged;
+    }
+
+    private void OnSettingsChanged() => _sensitivityMultiplier = _settings!.MouseSensitivity;
 
     private GameManager _gameManager = null!;
     private PlayerHealth? _playerHealth;
 
+    private PlayerHealth? Health => _playerHealth ??= GetNodeOrNull<PlayerHealth>("Health");
+
+    /// <summary>"재장전 질주" 아이템의 이동 속도 배율 — 산탄총을 재장전하는 동안만 1보다 크다.</summary>
+    private double ReloadSpeedMultiplier => _gameManager.WeaponReloading
+        ? 1.0 + ItemEffects.ReloadSpeedBonus(_gameManager.Progression.Items.LevelOf(ItemKind.ShotgunReloadSpeed))
+        : 1.0;
+
     /// <summary>스탯 제단의 이동 속도 보너스(와 "질주" 아이템의 피격 가속, "재장전 질주" 아이템의 재장전 중 가속)가 반영된 실제 이동 속도(m/s).</summary>
-    public float EffectiveMoveSpeed
-    {
-        get
-        {
-            _playerHealth ??= GetNodeOrNull<PlayerHealth>("Health");
-            double hitSpeed = _playerHealth?.HitSpeedMultiplier ?? 1.0;
-            double reloadSpeed = _gameManager.WeaponReloading
-                ? 1.0 + ItemEffects.ReloadSpeedBonus(_gameManager.Progression.Items.LevelOf(ItemKind.ShotgunReloadSpeed))
-                : 1.0;
-            return MoveSpeed * (float)(_gameManager.Progression.Stats.MoveSpeedMultiplier * hitSpeed * reloadSpeed);
-        }
-    }
+    public float EffectiveMoveSpeed =>
+        MoveSpeed * (float)(_gameManager.Progression.Stats.MoveSpeedMultiplier * (Health?.HitSpeedMultiplier ?? 1.0) * ReloadSpeedMultiplier);
+
+    /// <summary>잠깐 켜지는 이동 속도 증가(질주·재장전 질주)가 화면에 얼마나 드러나야 하는지(0~1) — 시야각 확장(FOV)과 바람
+    /// 줄기(SpeedWindEffect)가 이 값 하나를 같이 본다. 스탯으로 오른 이동 속도처럼 늘 켜져 있는 증가는 해당하지 않는다.</summary>
+    public float TemporarySpeedBoostEnvelope =>
+        (float)Math.Max(Health?.HitSpeedEnvelope ?? 0.0, ReloadSpeedMultiplier > 1.0 ? 1.0 : 0.0);
 
     /// <summary>화면 흔들림 한 번 추가(누적, 최대 1) + 방향성 반동 킥 — SkillCaster가
     /// 산탄총을 쏠 때마다 호출. recoilStrength(1=평소)는 화면 흔들림에는 영향을 안
@@ -133,6 +151,19 @@ public partial class FpsController : CharacterBody3D
     {
         UpdateShake((float)delta);
         UpdateRecoilPitch((float)delta);
+        UpdateSpeedFov((float)delta);
+    }
+
+    /// <summary>잠깐 이동 속도가 오르는 동안 시야각을 SpeedFovKickDegrees만큼 넓혔다가 돌려놓는다.</summary>
+    private void UpdateSpeedFov(float delta)
+    {
+        float target = _baseFov + SpeedFovKickDegrees * TemporarySpeedBoostEnvelope;
+        if (Mathf.Abs(Camera.Fov - target) < 0.02f)
+        {
+            Camera.Fov = target;
+            return;
+        }
+        Camera.Fov = Mathf.Lerp(Camera.Fov, target, 1f - Mathf.Exp(-SpeedFovResponse * delta));
     }
 
     /// <summary>무작위 카메라 흔들림 — trauma를 시간에 따라 감쇠시키며 위치/요/롤을
@@ -261,7 +292,7 @@ public partial class FpsController : CharacterBody3D
     /// 전혀 영향을 주지 않는다.</summary>
     private void SetMonsterCollisionIgnored(bool ignored)
     {
-        foreach (Node node in GetTree().GetNodesInGroup("monster"))
+        foreach (Node node in GetTree().GetNodesInGroup(Groups.Monster))
         {
             if (node is not PhysicsBody3D body)
                 continue;
@@ -278,7 +309,7 @@ public partial class FpsController : CharacterBody3D
     /// 끼인다. 겹침이 완전히 풀릴 때까지 매 프레임 다시 확인한다.</summary>
     private bool IsOverlappingAnyMonster()
     {
-        foreach (Node node in GetTree().GetNodesInGroup("monster"))
+        foreach (Node node in GetTree().GetNodesInGroup(Groups.Monster))
         {
             if (node is not Node3D body)
                 continue;

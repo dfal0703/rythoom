@@ -233,16 +233,16 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 	public override void _Ready()
 	{
-		AddToGroup("damageable");
+		AddToGroup(Groups.Damageable);
 		// "충격탄" 스킬 비행 중 몬스터 충돌만 선택적으로 무시하기 위한 그룹 —
 		// FpsController.SetMonsterCollisionIgnored 참고. 레이어/마스크 대신
 		// CharacterBody3D 충돌 예외 목록을 쓰므로 Projectile/ShotgunMine의 Area3D
 		// 피격 판정(damageable 그룹, 레이어 기반)에는 영향을 주지 않는다.
-		AddToGroup("monster");
+		AddToGroup(Groups.Monster);
 		_movePhase = (int)(GetInstanceId() % MovePhaseSpace);
 		if (_definition.GoldenVariant)
 		{
-			AddToGroup(GoldenGroup);
+			AddToGroup(Groups.GoldenMonster);
 			_lifetimeRemaining = GoldenMonster.LifetimeSeconds;
 		}
 		SetupIcon();
@@ -478,7 +478,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 			var hit = spaceState.IntersectRay(query);
 			if (hit.Count == 0)
 				continue;
-			if (hit["collider"].As<GodotObject>() is not Node hitNode || !hitNode.IsInGroup("monster") || hitNode.IsInGroup("player"))
+			if (hit["collider"].As<GodotObject>() is not Node hitNode || !hitNode.IsInGroup(Groups.Monster) || hitNode.IsInGroup(Groups.Player))
 				continue;
 
 			float targetY = hit["position"].AsVector3().Y + GroundOffset;
@@ -557,11 +557,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		_hitSquash.Play();
 	}
 
-	private int ItemLevel(ItemKind item)
-	{
-		_gameManager ??= GetNode<GameManager>("/root/GameManager");
-		return _gameManager.Progression.Items.LevelOf(item);
-	}
+	private int ItemLevel(ItemKind item) => Gm.Progression.Items.LevelOf(item);
 
 	/// <summary>플레이어의 무기 공격이 맞았을 때 붙는 아이템 효과 — 독(남은 시간 갱신), 흡혈(실제로 준 피해
 	/// 비율만큼 회복), 밀치기(플레이어 반대 방향 수평 속도 추가). dealt는 남은 체력을 넘는 초과분을 뺀
@@ -683,9 +679,6 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 	private const string LegionId = "legion";
 
-	/// <summary>황금 몬스터가 들어 있는 그룹 — 스포너가 동시에 하나만 낳게 확인하는 데 쓴다.</summary>
-	public const string GoldenGroup = "golden_monster";
-
 	/// <summary>죽은 몬스터 중심(지면 위 GroundOffset 높이)에서 경험치 오브를 이만큼 아래로
 	/// 내려 떨어뜨린다 — 오브가 몸통 한가운데가 아니라 지면 가까이에서 둥실거리게.</summary>
 	private const float ExperienceOrbDropDepth = 0.15f;
@@ -697,19 +690,14 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		_dead = true;
 		GD.Print($"[Enemy] {_definition.DisplayName} 처치됨");
 
-		var gameManager = GetNode<GameManager>("/root/GameManager");
 		// 사망 화면 "처치한 유닛" 표시용 — 종류 무관, 상한 없이 전부 센다.
-		gameManager.RegisterKill();
+		Gm.RegisterKill();
 		ExperienceOrb.Spawn(this, GlobalPosition + Vector3.Down * ExperienceOrbDropDepth, _definition.ExperienceReward);
 
 		// "일반 몬스터 처치" 목표는 일반 몬스터 전용 — 별도 타이머로 등장하는
 		// "재앙의 군단"은 이 카운터에 안 들어간다.
 		if (_definition.Id != LegionId && !_definition.GoldenVariant)
-			gameManager.RegisterNormalMonsterKill();
-
-		if (_definition.GoldenVariant)
-			GetNode<NoticeCenter>("/root/NoticeCenter").Push(
-				$"황금 몬스터 처치! 경험치 +{_definition.ExperienceReward:0.#}", NoticeCenter.QuestCompleteColor);
+			Gm.RegisterNormalMonsterKill();
 
 		PlayDeathAnimation();
 	}
@@ -719,7 +707,6 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	{
 		_dead = true;
 		EnemyDeathEffectSpawner.Spawn(this, GlobalPosition);
-		GetNode<NoticeCenter>("/root/NoticeCenter").Push($"{_definition.DisplayName}가 도망쳐 사라졌습니다…", NoticeCenter.InfoColor);
 		QueueFree();
 	}
 

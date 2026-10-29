@@ -68,8 +68,16 @@ public static class ItemEffects
     public const double MissileRange = 60.0;
     public static int MissileCount(int level) => level;
 
+    // 미사일은 플레이어 앞 허공에 먼저 나타나 목표를 겨누다가 MissileLaunchDelaySeconds 뒤에 점화해 날아간다. 여러 발이면
+    // 앞쪽 부채꼴로 MissileSpawnSpread(m) 간격씩 벌려 놓는다.
+    public const double MissileSpawnDistance = 2.2;
+    public const double MissileSpawnSpread = 0.9;
+    public const double MissileLaunchDelaySeconds = 0.6;
+
     // 질주 — 피해를 받으면 지속시간 동안 이동 속도가 단계당 이 비율만큼 오른다(맞을 때마다 갱신).
     public const double HitSpeedDurationSeconds = 3.0;
+    /// <summary>질주가 끝나기 전 이 시간(초) 동안 화면 연출(바람 줄기·시야 넓어짐)이 서서히 잦아든다.</summary>
+    public const double HitSpeedFadeOutSeconds = 0.6;
     public const double HitSpeedBonusPerLevel = 0.2;
     public static double HitSpeedBonus(int level) => HitSpeedBonusPerLevel * level;
 
@@ -102,37 +110,21 @@ public static class ItemEffects
     public static double ReloadSpeedBonus(int level) => ReloadSpeedBonusPerLevel * level;
 
     /// <summary>이 아이템이 특정 무기 전용이면 그 무기 ID, 아니면 null.</summary>
-    public static string? WeaponOf(ItemKind item) => item switch
-    {
-        ItemKind.ShotgunBulletSpeed or ItemKind.ShotgunMagazine or ItemKind.ShotgunPellets
-            or ItemKind.ShotgunSpread or ItemKind.ShotgunReloadSpeed => ShotgunWeaponId,
-        _ => null,
-    };
+    public static string? WeaponOf(ItemKind item) => ItemCatalog.InfoOf(item).WeaponId;
 
     /// <summary>지금 장착한 무기로 이 아이템이 상자에서 나올 수 있는지 — 무기 전용 아이템은 그 무기일 때만.</summary>
     public static bool IsAvailableFor(ItemKind item, string? equippedWeaponId) =>
         WeaponOf(item) is not { } weaponId || weaponId == equippedWeaponId;
 
     /// <summary>아이템 종류마다 고정된 희귀도 — 상자에서 나올 확률(RarityInfo.ItemWeight)과 카드 색이 이걸로 정해진다.</summary>
-    public static Rarity RarityOf(ItemKind item) => item switch
+    public static Rarity RarityOf(ItemKind item) => ItemCatalog.InfoOf(item).Rarity;
+
+    /// <summary>쿨타임마다 저절로 발동하는 아이템의 쿨타임(초) — 그런 아이템이 아니면 null. 쿨타임을 센 만큼을 HUD가
+    /// 막대로 보여 주는지(ItemBar)와 발동 타이머(ItemAbilityRunner)가 이 값 하나를 같이 쓴다.</summary>
+    public static double? CooldownSecondsOf(ItemKind item) => item switch
     {
-        ItemKind.Poison => Rarity.Common,
-        ItemKind.Knockback => Rarity.Common,
-        ItemKind.Thorns => Rarity.Common,
-        ItemKind.Slow => Rarity.Common,
-        ItemKind.Lifesteal => Rarity.Rare,
-        ItemKind.Shield => Rarity.Rare,
-        ItemKind.HitSpeed => Rarity.Rare,
-        ItemKind.HitInvulnerability => Rarity.Rare,
-        ItemKind.ShotgunBulletSpeed => Rarity.Common,
-        ItemKind.ShotgunSpread => Rarity.Rare,
-        ItemKind.ShotgunMagazine => Rarity.Rare,
-        ItemKind.ShotgunReloadSpeed => Rarity.Rare,
-        ItemKind.ShotgunPellets => Rarity.Epic,
-        ItemKind.Execute => Rarity.Epic,
-        ItemKind.Missile => Rarity.Epic,
-        ItemKind.Revive => Rarity.Legendary,
-        ItemKind.TimeStop => Rarity.Legendary,
-        _ => Rarity.Common,
+        ItemKind.TimeStop => TimeStopCooldownSeconds,
+        ItemKind.Missile => MissileCooldownSeconds,
+        _ => null,
     };
 }

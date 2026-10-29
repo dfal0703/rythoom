@@ -43,7 +43,7 @@ public partial class PlayerHurtZone : Area3D
 
         foreach (Node3D body in GetOverlappingBodies())
         {
-            if (body is not IContactDamageSource source || !body.IsInGroup("monster") || source.ContactDamage <= 0.0)
+            if (body is not IContactDamageSource source || !body.IsInGroup(Groups.Monster) || source.ContactDamage <= 0.0)
                 continue;
 
             _health.TakeDamage(source.ContactDamage);

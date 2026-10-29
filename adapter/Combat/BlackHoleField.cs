@@ -19,8 +19,6 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public partial class BlackHoleField : Node3D
 {
-    private const string MonsterGroup = "monster";
-
     [Export] public float CoreRadius = 0.55f;
     [Export] public float FadeInSeconds = 0.2f;
     [Export] public float FadeOutSeconds = 0.35f;
@@ -122,7 +120,7 @@ public partial class BlackHoleField : Node3D
         double tickDamage = _volleyDamage * _spec.TickBlastMultiplier;
 
         Vector3 center = GlobalPosition;
-        foreach (Node node in GetTree().GetNodesInGroup(MonsterGroup))
+        foreach (Node node in GetTree().GetNodesInGroup(Groups.Monster))
         {
             if (node is not Enemy enemy)
                 continue;
@@ -142,7 +140,7 @@ public partial class BlackHoleField : Node3D
         if (_spec.CollapseRadius > 0.0)
         {
             Vector3 center = GlobalPosition;
-            foreach (Node node in GetTree().GetNodesInGroup(MonsterGroup))
+            foreach (Node node in GetTree().GetNodesInGroup(Groups.Monster))
             {
                 if (node is not Node3D target || target is not IDamageable damageable)
                     continue;

@@ -53,7 +53,7 @@ public partial class StatAltar : Node3D
 
     public override void _Ready()
     {
-        AddToGroup("stat_altar");
+        AddToGroup(Groups.StatAltar);
         _gameManager = GetNode<GameManager>("/root/GameManager");
         BuildVisuals();
         UpdateVisuals(0f);
@@ -104,7 +104,7 @@ public partial class StatAltar : Node3D
         if (Used)
             return;
 
-        _player ??= GetTree().GetFirstNodeInGroup("player") as Node3D;
+        _player ??= GetTree().GetFirstNodeInGroup(Groups.Player) as Node3D;
         bool inside = _player is not null && IsInsideRange(_player.GlobalPosition);
 
         float step = (float)delta;

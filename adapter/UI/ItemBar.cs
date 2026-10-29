@@ -10,7 +10,7 @@ namespace Rythoom.Adapter.UI;
 /// 얻은 아이템을 한 줄 아이콘으로 보여준다 — 아이템마다 색 네모 칸 안에 한 글자 기호(ItemDescriptions.
 /// GlyphOf)와 오른쪽 아래에 중첩 단계(×n)를 그린다. 아이템은 상자를 열 때만 바뀌므로 HealthBar처럼
 /// GameManager.ItemsChanged에만 반응해 다시 그린다. 각 아이템의 효과는 F1 스킬 가이드에서 읽는다.
-/// 칸 테두리는 아이템의 희귀도 색이고, 쿨타임으로 저절로 발동하는 아이템(시간 정지·유도 미사일)은 칸 아래에 쿨타임이
+/// 칸 테두리는 아이템의 희귀도 색이고, 쿨타임으로 저절로 발동하는 아이템(ItemEffects.CooldownSecondsOf — 시간 정지·유도 미사일)은 칸 아래에 쿨타임이
 /// 찬 비율을 가는 막대로 보여준다(그래서 이 아이템을 가졌을 때만 매 프레임 다시 그린다). 전투 중
 /// (GameFlowState.Combat)에만 그린다.
 /// </summary>
@@ -69,9 +69,13 @@ public partial class ItemBar : Control
         if (_gameManager.CurrentState != GameFlowState.Combat)
             return;
 
-        var items = _gameManager.Progression.Items;
-        if (items.LevelOf(ItemKind.TimeStop) > 0 || items.LevelOf(ItemKind.Missile) > 0)
+        foreach (var item in _gameManager.Progression.Items.Owned())
+        {
+            if (ItemEffects.CooldownSecondsOf(item) is null)
+                continue;
             QueueRedraw();
+            return;
+        }
     }
 
     public override void _Draw()
@@ -88,9 +92,9 @@ public partial class ItemBar : Control
             DrawRect(rect, ColorOf(item), true);
             DrawRect(rect, RarityColors.For(ItemEffects.RarityOf(item)), false, 1.75f);
 
-            if (item is ItemKind.TimeStop or ItemKind.Missile)
+            if (ItemEffects.CooldownSecondsOf(item) is not null)
             {
-                _runner ??= GetTree().GetFirstNodeInGroup(ItemAbilityRunner.Group) as ItemAbilityRunner;
+                _runner ??= GetTree().GetFirstNodeInGroup(Groups.ItemAbilityRunner) as ItemAbilityRunner;
                 double ratio = _runner?.CooldownRatio(item) ?? 0.0;
                 DrawRect(new Rect2(rect.Position.X, rect.End.Y + 2f, SlotSize, CooldownBarHeight), new Color(0f, 0f, 0f, 0.55f), true);
                 DrawRect(new Rect2(rect.Position.X, rect.End.Y + 2f, SlotSize * (float)ratio, CooldownBarHeight), CooldownBarColor, true);

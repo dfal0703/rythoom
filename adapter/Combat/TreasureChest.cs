@@ -23,8 +23,6 @@ public partial class TreasureChest : StaticBody3D, IDamageable
     [Export] public float BarY = 1.55f;
     [Export] public float HitPulseScale = 1.12f;
     [Export] public float HitPulseSeconds = 0.12f;
-    /// <summary>더 줄 아이템이 없어 아이템 대신 떨어뜨리는 경험치 오브의 값.</summary>
-    [Export] public double FallbackExperience = 10.0;
 
     private static readonly Color BodyColor = new(0.42f, 0.26f, 0.11f);
     private static readonly Color LidColor = new(0.5f, 0.31f, 0.13f);
@@ -47,8 +45,8 @@ public partial class TreasureChest : StaticBody3D, IDamageable
 
     public override void _Ready()
     {
-        AddToGroup("damageable");
-        AddToGroup("treasure_chest");
+        AddToGroup(Groups.Damageable);
+        AddToGroup(Groups.TreasureChest);
         _gameManager = GetNode<GameManager>("/root/GameManager");
         _health = MaxHealth;
 
@@ -187,10 +185,7 @@ public partial class TreasureChest : StaticBody3D, IDamageable
         EnemyDeathEffectSpawner.Spawn(this, center);
         QueueFree();
 
-        if (_gameManager.RequestItemChoice())
-            return;
-
-        GetNode<NoticeCenter>("/root/NoticeCenter").Push("더 얻을 수 있는 아이템이 없습니다.", NoticeCenter.InfoColor);
-        ExperienceOrb.Spawn(this, center, FallbackExperience);
+        if (!_gameManager.RequestItemChoice())
+            ExperienceOrb.Spawn(this, center, GameManager.ChestFallbackExperience);
     }
 }

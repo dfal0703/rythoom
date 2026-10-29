@@ -69,7 +69,7 @@ public partial class PlayerInteraction : Node
         IInteractable? best = null;
         float bestAngle = MaxAimAngleDegrees;
 
-        foreach (Node node in GetTree().GetNodesInGroup("interactable"))
+        foreach (Node node in GetTree().GetNodesInGroup(Groups.Interactable))
         {
             if (node is not IInteractable interactable || node is not Node3D node3D)
                 continue;

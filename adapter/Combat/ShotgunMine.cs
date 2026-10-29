@@ -177,7 +177,7 @@ public partial class ShotgunMine : Area3D
         query.CollisionMask = 3;
         var hit = spaceState.IntersectRay(query);
 
-        if (hit.Count == 0 || (hit["collider"].As<Node3D>() is { } collider && collider.IsInGroup("player")))
+        if (hit.Count == 0 || (hit["collider"].As<Node3D>() is { } collider && collider.IsInGroup(Groups.Player)))
         {
             hitPosition = to;
             hitBody = null;
@@ -209,7 +209,7 @@ public partial class ShotgunMine : Area3D
     private bool DamageTargetsInRadius(float radius, double damage)
     {
         bool hit = false;
-        foreach (Node node in GetTree().GetNodesInGroup("damageable"))
+        foreach (Node node in GetTree().GetNodesInGroup(Groups.Damageable))
         {
             if (node is not Node3D target)
                 continue;

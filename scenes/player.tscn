@@ -1,4 +1,4 @@
-[gd_scene load_steps=35 format=3]
+[gd_scene load_steps=36 format=3]
 
 [ext_resource type="Script" path="res://adapter/Player/FpsController.cs" id="1"]
 [ext_resource type="Script" path="res://adapter/Player/PlayerCombat.cs" id="2"]
@@ -26,6 +26,7 @@
 [ext_resource type="Script" path="res://adapter/UI/TimeStopOverlay.cs" id="26"]
 [ext_resource type="Script" path="res://adapter/Player/ItemAbilityRunner.cs" id="27"]
 [ext_resource type="Script" path="res://adapter/UI/LowHealthBlur.cs" id="28"]
+[ext_resource type="Script" path="res://adapter/UI/SpeedWindEffect.cs" id="29"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.4
@@ -162,6 +163,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("28")
+
+[node name="SpeedWindEffect" type="Control" parent="CombatHud"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("29")
 
 [node name="RhythmRing" type="Control" parent="CombatHud"]
 anchors_preset = 15

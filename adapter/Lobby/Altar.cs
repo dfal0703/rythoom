@@ -49,7 +49,7 @@ public partial class Altar : Area3D, IInteractable
 
     public override void _Ready()
     {
-        AddToGroup("interactable");
+        AddToGroup(Groups.Interactable);
         if (Weapon?.Id == ShotgunWeaponId)
             SetupShotgunModel();
         else

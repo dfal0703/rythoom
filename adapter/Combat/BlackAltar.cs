@@ -53,7 +53,7 @@ public partial class BlackAltar : Area3D, IInteractable
 
     public override void _Ready()
     {
-        AddToGroup("interactable");
+        AddToGroup(Groups.Interactable);
 
         // 씬에 저장된 재질을 그대로 건드리면 같은 .tscn을 또 인스턴스화할 때(여러
         // 배틀맵을 오가며 매번 새로 소환되므로) 밝기를 공유해버릴 수 있어서, 복제본을

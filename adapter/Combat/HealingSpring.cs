@@ -16,8 +16,6 @@ namespace Rythoom.Adapter.Combat;
 /// </summary>
 public partial class HealingSpring : Node3D, IInteractable
 {
-    public const string Group = "healing_spring";
-
     [Export] public float Radius = 3f;
     [Export] public Color WaterColor = new(0.3f, 0.85f, 0.9f, 1f);
     [Export] public Color DriedColor = new(0.5f, 0.5f, 0.52f, 1f);
@@ -50,8 +48,8 @@ public partial class HealingSpring : Node3D, IInteractable
 
     public override void _Ready()
     {
-        AddToGroup("interactable");
-        AddToGroup(Group);
+        AddToGroup(Groups.Interactable);
+        AddToGroup(Groups.HealingSpring);
         _gameManager = GetNode<GameManager>("/root/GameManager");
         BuildVisuals();
         UpdateVisuals(0f);
@@ -59,7 +57,7 @@ public partial class HealingSpring : Node3D, IInteractable
 
     private bool IsMissingHealth()
     {
-        if (_playerHealth is null && GetTree().GetFirstNodeInGroup("player") is Node3D player)
+        if (_playerHealth is null && GetTree().GetFirstNodeInGroup(Groups.Player) is Node3D player)
             _playerHealth = player.GetNodeOrNull<PlayerHealth>("Health");
         return _playerHealth is { IsDead: false } health && health.CurrentHealth < health.MaxHealth;
     }
@@ -72,7 +70,6 @@ public partial class HealingSpring : Node3D, IInteractable
 
         _playerHealth.Heal(_playerHealth.MaxHealth - _playerHealth.CurrentHealth);
         Used = true;
-        GetNode<NoticeCenter>("/root/NoticeCenter").Push("회복의 샘 : 체력을 모두 회복했습니다.", NoticeCenter.QuestCompleteColor);
     }
 
     private void BuildVisuals()

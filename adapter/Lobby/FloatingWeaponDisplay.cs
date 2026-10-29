@@ -24,7 +24,7 @@ public partial class FloatingWeaponDisplay : Node3D
         _basePosition = Position;
         _fixedTiltDegrees = RotationDegrees.X;
 
-        _player = GetTree().GetFirstNodeInGroup("player") as Node3D
+        _player = GetTree().GetFirstNodeInGroup(Groups.Player) as Node3D
             ?? throw new System.InvalidOperationException("[FloatingWeaponDisplay] \"player\" 그룹 노드를 찾을 수 없음");
     }
 

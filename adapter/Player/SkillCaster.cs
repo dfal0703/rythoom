@@ -673,7 +673,7 @@ public sealed class SkillCaster
     /// (Enemy.TakeDamage) 충격파 중심으로 끌어당긴다(Enemy.Pull).</summary>
     private void ApplyShockwavePull(Vector3 center, string weaponId, double shockwaveDamage)
     {
-        foreach (Node node in _controller.GetTree().GetNodesInGroup("monster"))
+        foreach (Node node in _controller.GetTree().GetNodesInGroup(Groups.Monster))
         {
             if (node is not Node3D body)
                 continue;

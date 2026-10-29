@@ -23,7 +23,7 @@ public partial class TitleScreen : Control
         var gameManager = GetNode<GameManager>("/root/GameManager");
         gameManager.TransitionTo(GameFlowState.Title);
         gameManager.ResetAll();
-        GetNode<NoticeCenter>("/root/NoticeCenter").ClearAll();
+        NoticeCenter.Of(this).ClearAll();
 
         // 다른 경로가 Paused 해제를 빠뜨려도 타이틀에서는 항상 풀린 상태여야 한다.
         GetTree().Paused = false;

@@ -28,7 +28,7 @@ public partial class SandbagDummy : StaticBody3D, IDamageable
 
     public override void _Ready()
     {
-        AddToGroup("damageable");
+        AddToGroup(Groups.Damageable);
         SetupIcon();
         _hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
     }

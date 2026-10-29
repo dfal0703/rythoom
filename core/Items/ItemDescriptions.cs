@@ -2,76 +2,13 @@ using System.Globalization;
 
 namespace Rythoom.Core.Items;
 
-/// <summary>아이템의 표시 이름/한 글자 기호(HUD 아이콘용)/단계별 효과 문구. 문구의 숫자는 ItemEffects에서 읽는다.</summary>
+/// <summary>아이템의 표시 이름/한 글자 기호(HUD 아이콘용, 값은 ItemCatalog)/단계별 효과 문구. 문구의 숫자는 ItemEffects에서 읽는다.</summary>
 public static class ItemDescriptions
 {
-    public static string NameOf(ItemKind item) => item switch
-    {
-        ItemKind.Poison => "독",
-        ItemKind.Lifesteal => "흡혈",
-        ItemKind.Knockback => "밀치기",
-        ItemKind.Shield => "보호막",
-        ItemKind.Execute => "처형",
-        ItemKind.Thorns => "가시",
-        ItemKind.Revive => "부활",
-        ItemKind.Slow => "슬로우",
-        ItemKind.TimeStop => "시간 정지",
-        ItemKind.Missile => "유도 미사일",
-        ItemKind.HitSpeed => "질주",
-        ItemKind.HitInvulnerability => "무적 시간",
-        ItemKind.ShotgunBulletSpeed => "고속탄",
-        ItemKind.ShotgunMagazine => "확장 탄창",
-        ItemKind.ShotgunPellets => "산탄 증량",
-        ItemKind.ShotgunSpread => "집속 총열",
-        ItemKind.ShotgunReloadSpeed => "재장전 질주",
-        _ => item.ToString(),
-    };
+    public static string NameOf(ItemKind item) => ItemCatalog.InfoOf(item).Name;
 
     /// <summary>HUD 아이콘 칸 안에 쓰는 한 글자.</summary>
-    public static string GlyphOf(ItemKind item) => item switch
-    {
-        ItemKind.Poison => "독",
-        ItemKind.Lifesteal => "혈",
-        ItemKind.Knockback => "밀",
-        ItemKind.Shield => "막",
-        ItemKind.Execute => "처",
-        ItemKind.Thorns => "가",
-        ItemKind.Revive => "활",
-        ItemKind.Slow => "슬",
-        ItemKind.TimeStop => "정",
-        ItemKind.Missile => "미",
-        ItemKind.HitSpeed => "질",
-        ItemKind.HitInvulnerability => "무",
-        ItemKind.ShotgunBulletSpeed => "고",
-        ItemKind.ShotgunMagazine => "창",
-        ItemKind.ShotgunPellets => "증",
-        ItemKind.ShotgunSpread => "집",
-        ItemKind.ShotgunReloadSpeed => "재",
-        _ => "?",
-    };
-
-    /// <summary>알림 한 줄에 들어가는 짧은 요약 — 단계별 수치가 들어간 전체 설명은 Describe(F1 가이드).</summary>
-    public static string SummaryOf(ItemKind item) => item switch
-    {
-        ItemKind.Poison => "모든 공격에 독 부여",
-        ItemKind.Lifesteal => "공격으로 체력 회복",
-        ItemKind.Knockback => "맞은 몬스터를 뒤로 밀침",
-        ItemKind.Shield => "주기적으로 보호막 생성",
-        ItemKind.Execute => "체력이 낮은 몬스터 즉사",
-        ItemKind.Thorns => "접촉 피해를 되돌려줌",
-        ItemKind.Revive => "죽으면 부활",
-        ItemKind.Slow => "맞은 몬스터가 느려짐",
-        ItemKind.TimeStop => "주기적으로 시간 정지",
-        ItemKind.Missile => "주기적으로 유도 미사일 발사",
-        ItemKind.HitSpeed => "맞으면 이동 속도 증가",
-        ItemKind.HitInvulnerability => "맞은 뒤 무적 시간 증가",
-        ItemKind.ShotgunBulletSpeed => "산탄총 탄속 증가",
-        ItemKind.ShotgunMagazine => "산탄총 탄창 증가",
-        ItemKind.ShotgunPellets => "산탄 발사 개수 증가",
-        ItemKind.ShotgunSpread => "산탄 퍼짐 감소",
-        ItemKind.ShotgunReloadSpeed => "재장전 중 이동 속도 증가",
-        _ => "",
-    };
+    public static string GlyphOf(ItemKind item) => ItemCatalog.InfoOf(item).Glyph;
 
     /// <summary>해당 단계에서 아이템이 하는 일.</summary>
     public static string Describe(ItemKind item, int level) => item switch
