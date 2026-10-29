@@ -24,9 +24,11 @@ public sealed class SkillCaster
     private readonly PackedScene _shotgunMineScene;
     private readonly Node3D _muzzlePoint;
 
-    /// <summary>산탄총 콤보 스킬 "산탄 강화"(shotgun_boost) — 재발동마다 단계가
-    /// 1→2→3으로 오르고 지속시간이 9초로 갱신되는 중첩형 버프. 실제 데미지 배율은
-    /// Core.Combat.DamageCalculator.ShotgunBoostMultiplier가 갖고 있고, 여기서는
+    /// <summary>산탄총 콤보 스킬 "산탄 강화"(shotgun_boost) — 지속시간 9초짜리 데미지
+    /// 버프. 기본은 재발동해도 1단계 그대로 지속시간만 갱신되는 단일 갱신형이고,
+    /// 스킬 강화(GameManager.SkillEnhancements)를 하면 강화 한 번마다 재발동으로
+    /// 중첩되는 최대 단계가 1씩 늘어난다(DamageCalculator.ShotgunBoostMaxTier). 실제
+    /// 데미지 배율은 DamageCalculator.ShotgunBoostMultiplier가 갖고 있고, 여기서는
     /// "지금 몇 단계인지"만 추적한다(ActivateShotgunBoost/ShotgunBoostTier). 버프
     /// 바 아이콘 문구는 "1강"/"2강"/"3강".
     ///
@@ -34,7 +36,6 @@ public sealed class SkillCaster
     /// 다른 무기/스킬이 나중에 또 다른 버프를 Trigger해도 이 클래스나 BuffBar UI를
     /// 손댈 필요 없이 슬롯이 하나 더 늘어난다.</summary>
     private const string ShotgunBoostId = "shotgun_boost";
-    private const int ShotgunBoostMaxTier = 3;
     private const double ShotgunBoostDurationSeconds = 9.0;
     private readonly BuffTracker _buffs = new();
 
@@ -112,20 +113,19 @@ public sealed class SkillCaster
     private const float ShotgunSprayMuzzleFlashScale = 2.2f;
 
     /// <summary>산탄총 콤보 스킬 "산탄 난사"(shotgun_spray) — 발동 즉시 탄창이
-    /// 최대로 채워지고, 3초 동안 ShotgunSprayIntervalSeconds(0.15초)마다 자동으로
-    /// 일반탄이 나간다(판정 고정 Perfect, 탄약 소모 없음). MaxTier=1이라 재발동해도
+    /// 최대로 채워지고, 3초 동안 일정 간격(SkillEnhancementEffects.SprayIntervalSeconds)마다
+    /// 자동으로 일반탄이 나간다(판정 고정 Perfect, 탄약 소모 없음). MaxTier=1이라 재발동해도
     /// 단계는 그대로고 지속시간/탄창 완충만 갱신된다(BuffTracker 재사용 — 산탄
     /// 강화와 같은 인프라, 여긴 그냥 단일 단계 버프로만 쓴다). 버프 바 아이콘
     /// 문구는 항상 "난사" 고정(BuffTracker.SetLabel).
     ///
-    /// 대가로 난사가 끝나면 탄창이 비고 "과열" 재장전이 걸린다 — Tick()의
-    /// 활성→비활성 전환 처리 참고.</summary>
+    /// 대가로 난사가 끝나면 탄창이 비고 "과열" 재장전이 걸린다(배율은
+    /// SkillEnhancementEffects.SprayOverheatReloadMultiplier) — Tick()의 활성→비활성
+    /// 전환 처리 참고. 연사 간격과 과열 배율은 스킬 강화 횟수에 따라 달라진다.</summary>
     private const string ShotgunSprayId = "shotgun_spray";
     private const string ShotgunSprayLabel = "난사";
     private const int ShotgunSprayMaxTier = 1;
     private const double ShotgunSprayDurationSeconds = 3.0;
-    private const double ShotgunSprayIntervalSeconds = 0.15;
-    private const double ShotgunOverheatReloadMultiplier = 2.0;
 
     /// <summary>산탄총 콤보 스킬 "충격탄"(shotgun_impact) — 바라보는 방향으로
     /// 일반탄을 한 발 쏘고, 그 반동으로 반대 방향으로 튕겨나간다. 발사 자체는
@@ -200,6 +200,23 @@ public sealed class SkillCaster
 
     private static int CeilDiv(int value, int divisor) => (value + divisor - 1) / divisor;
 
+    /// <summary>이 스킬을 이번 판에서 몇 번 강화했는지(SkillEnhancements) — 강화에 따라 달라지는
+    /// 수치는 SkillEnhancementEffects에서 이 값으로 읽는다.</summary>
+    private int EnhancementLevel(string skillId) => _gameManager.SkillEnhancements.LevelOf(skillId);
+
+    /// <summary>이 스킬의 "피해 증가"(모든 강화를 끝낸 뒤 고르는 선택지)로 쌓인 피해 배율 — 없으면 1.</summary>
+    private double SkillDamageMultiplier(string skillId) => _gameManager.SkillEnhancements.DamageMultiplierOf(skillId);
+
+    /// <summary>개당 데미지에 "산탄 강화" 버프 배율을 곱한다 — 버프가 켜져 있을 때만 그 스킬의 "피해 증가"로 키운
+    /// 만큼 배율이 더 커진다.</summary>
+    private double WithShotgunBoost(double damagePerPellet)
+    {
+        double multiplier = DamageCalculator.ShotgunBoostMultiplier(ShotgunBoostTier);
+        if (ShotgunBoostTier > 0)
+            multiplier *= SkillDamageMultiplier(ShotgunBoostId);
+        return damagePerPellet * multiplier;
+    }
+
     /// <summary>지금 유효한 산탄 강화 단계(0=비활성, 1~3).</summary>
     public int ShotgunBoostTier => _buffs.CurrentTier(ShotgunBoostId, _conductor.SongPositionSeconds);
 
@@ -259,23 +276,24 @@ public sealed class SkillCaster
     public bool IsShotgunOverheated => _shotgunAmmo.IsOverheated;
 
     /// <summary>매 프레임 PlayerCombat이 호출(PlayerCombat._Process) — "산탄 난사"
-    /// 버프가 활성 상태면 ShotgunSprayIntervalSeconds(0.15초)마다 자동으로 일반탄을
-    /// 쏜다(판정 고정 Perfect, 탄약 소모 없음). 버프가 막 끝난 순간(활성→비활성
-    /// 전환)이면 탄창을 강제로 비우고 평소보다 ShotgunOverheatReloadMultiplier(2배)
-    /// 오래 걸리는 "과열" 재장전을 시작한다 — 그 외엔(계속 비활성이거나 계속
-    /// 활성이면) 아무 일도 안 한다.
+    /// 버프가 활성 상태면 연사 간격(SkillEnhancementEffects.SprayIntervalSeconds)마다
+    /// 자동으로 일반탄을 쏜다(판정 고정 Perfect, 탄약 소모 없음). 버프가 막 끝난 순간
+    /// (활성→비활성 전환)이면 탄창을 강제로 비우고 SprayOverheatReloadMultiplier배
+    /// 오래 걸리는 재장전을 시작한다(배율이 1보다 크면 "과열") — 그 외엔(계속
+    /// 비활성이거나 계속 활성이면) 아무 일도 안 한다.
     ///
     /// 난사 콤보를 완성시키는 마지막 좌클릭은 판정과 무관하게 항상 진짜 탄약을
     /// 한 발 소비하므로(PlayerCombat.OnBasicAttackPressed), 활성 상태인 동안은
     /// 매 프레임 탄창을 강제로 가득 채워서 "난사 중엔 항상 풀탄창"을 보장한다.</summary>
     public void Tick(double nowSeconds)
     {
+        int sprayLevel = EnhancementLevel(ShotgunSprayId);
         bool sprayActive = _buffs.CurrentTier(ShotgunSprayId, nowSeconds) > 0;
         if (sprayActive)
             _shotgunAmmo.RefillInstantly();
 
         if (_shotgunSprayWasActive && !sprayActive)
-            _shotgunAmmo.ForceEmptyAndReload(nowSeconds, ShotgunOverheatReloadMultiplier);
+            _shotgunAmmo.ForceEmptyAndReload(nowSeconds, SkillEnhancementEffects.SprayOverheatReloadMultiplier(sprayLevel));
         _shotgunSprayWasActive = sprayActive;
 
         if (!sprayActive)
@@ -283,7 +301,7 @@ public sealed class SkillCaster
         if (nowSeconds < _shotgunSprayNextFireAtSeconds)
             return;
 
-        _shotgunSprayNextFireAtSeconds = nowSeconds + ShotgunSprayIntervalSeconds;
+        _shotgunSprayNextFireAtSeconds = nowSeconds + SkillEnhancementEffects.SprayIntervalSeconds(sprayLevel);
         AutoFireShotgunSprayShot();
     }
 
@@ -382,7 +400,7 @@ public sealed class SkillCaster
         if (!_shotgunAmmo.TryConsume(_conductor.SongPositionSeconds))
             return;
 
-        double boosted = damagePerPellet * DamageCalculator.ShotgunBoostMultiplier(ShotgunBoostTier);
+        double boosted = WithShotgunBoost(damagePerPellet);
 
         if (_shotgunMineCharged)
         {
@@ -440,14 +458,17 @@ public sealed class SkillCaster
 
         int pelletCount = Mathf.Max(1, Mathf.RoundToInt(basePelletCount * ShotgunMinePelletCountMultiplier));
         double spreadDegrees = weapon.SpreadDegrees * ShotgunMineSpreadMultiplier;
-        double mineDamage = damagePerPellet * ShotgunMineDamageMultiplier;
+        double mineDamage = damagePerPellet * ShotgunMineDamageMultiplier * SkillDamageMultiplier(ShotgunMineId);
+        int mineLevel = EnhancementLevel(ShotgunMineId);
+        float explosionRadius = (float)SkillEnhancementEffects.MineExplosionRadius(mineLevel);
+        double aftershock = SkillEnhancementEffects.MineAftershockDamage(mineLevel);
 
         for (int i = 0; i < pelletCount; i++)
         {
             Vector3 direction = RandomSpreadDirection(aimDirection, spreadDegrees);
 
             var mine = _shotgunMineScene.Instantiate<ShotgunMine>();
-            mine.Configure(direction, mineDamage, weapon.Id);
+            mine.Configure(direction, mineDamage, weapon.Id, explosionRadius, aftershock);
             _controller.GetTree().CurrentScene.AddChild(mine);
             mine.GlobalPosition = spawnPosition;
         }
@@ -517,19 +538,20 @@ public sealed class SkillCaster
         }
     }
 
-    /// <summary>산탄총 콤보 스킬 "산탄 강화" — 재발동할 때마다(지속시간 9초 안에
-    /// WeaponSheetMusicLibrary의 shotgun_boost 악보를 다시 맞추면) 단계가 1→2→3으로
-    /// 오르고 지속시간이 다시 9초로 갱신된다(BuffTracker.Trigger). 이미 3단계면
-    /// 더 오르지 않고 지속시간만 갱신된다. 데미지 배율은 여기서 적용하지 않는다 —
-    /// FireBasicAttack/FireChargeAttack이 매 발사 시점에 ShotgunBoostTier를 직접
-    /// 조회해서 적용하므로, 여기서는 상태(단계/만료 시각)만 갱신한다. Trigger
-    /// 직후라야 새로 오른 단계를 알 수 있어서, 라벨("1강"/"2강"/"3강")은 그
-    /// 다음에 짓는다.</summary>
+    /// <summary>산탄총 콤보 스킬 "산탄 강화" — shotgun_boost 악보를 맞출 때마다 지속시간이
+    /// 9초로 갱신된다(BuffTracker.Trigger). 지속시간 안에 다시 맞추면 단계가 오르지만,
+    /// 최대 단계는 스킬 강화 횟수로 정해진다(DamageCalculator.ShotgunBoostMaxTier) —
+    /// 강화가 없으면 최대 1단계라 단계는 그대로고 지속시간만 갱신된다. 데미지 배율은
+    /// 여기서 적용하지 않는다 — FireBasicAttack/FireChargeAttack이 매 발사 시점에
+    /// ShotgunBoostTier를 직접 조회해서 적용하므로, 여기서는 상태(단계/만료 시각)만
+    /// 갱신한다. Trigger 직후라야 새 단계를 알 수 있어서, 라벨("1강"/"2강"/"3강")은
+    /// 그 다음에 짓는다.</summary>
     private void ActivateShotgunBoost()
     {
-        _buffs.Trigger(ShotgunBoostId, ShotgunBoostMaxTier, ShotgunBoostDurationSeconds, _conductor.SongPositionSeconds);
+        int maxTier = DamageCalculator.ShotgunBoostMaxTier(EnhancementLevel(ShotgunBoostId));
+        _buffs.Trigger(ShotgunBoostId, maxTier, ShotgunBoostDurationSeconds, _conductor.SongPositionSeconds);
         _buffs.SetLabel(ShotgunBoostId, $"{ShotgunBoostTier}강");
-        GD.Print($"[SkillCaster] 산탄 강화 발동! {ShotgunBoostTier}단계 ({ShotgunBoostDurationSeconds:0}초)");
+        GD.Print($"[SkillCaster] 산탄 강화 발동! {ShotgunBoostTier}/{maxTier}단계 ({ShotgunBoostDurationSeconds:0}초)");
     }
 
     /// <summary>산탄총 콤보 스킬 "지뢰탄" — 발동 즉시 뭔가 나가지 않는다. 대신
@@ -564,8 +586,8 @@ public sealed class SkillCaster
         if (!_gameManager.TryGetWeapon("shotgun", out WeaponDefinition weapon))
             return;
 
-        double boosted = DamageCalculator.WeaponPelletDamage(weapon, InputGrade.Perfect)
-            * DamageCalculator.ShotgunBoostMultiplier(ShotgunBoostTier);
+        double boosted = WithShotgunBoost(DamageCalculator.WeaponPelletDamage(weapon, InputGrade.Perfect))
+            * SkillDamageMultiplier(ShotgunSprayId);
         FireShotgunPellets(weapon, boosted, weapon.PelletCount, burning: true, muzzleFlashScale: ShotgunSprayMuzzleFlashScale);
     }
 
@@ -577,7 +599,7 @@ public sealed class SkillCaster
     /// 바뀐다. 발사와 동시에 플레이어 발밑에서 충격파가 퍼지는 이펙트
     /// (ShockwaveEffect)를 스폰하고, 그 반경 안 "monster" 그룹 전부에 고정
     /// 데미지(ShotgunImpactShockwaveDamage)를 주면서 충격파 중심(플레이어 위치)
-    /// 으로 끌어당긴다.</summary>
+    /// 으로 끌어당긴다. 스킬 강화를 했다면 그 자리에 블랙홀이 남는다(SpawnBlackHole).</summary>
     private void ActivateShotgunImpact()
     {
         if (!_gameManager.TryGetWeapon("shotgun", out WeaponDefinition weapon))
@@ -586,22 +608,36 @@ public sealed class SkillCaster
         var camera = _controller.Camera;
         Vector3 forward = -camera.GlobalTransform.Basis.Z;
 
-        double boosted = DamageCalculator.WeaponPelletDamage(weapon, InputGrade.Perfect)
-            * DamageCalculator.ShotgunBoostMultiplier(ShotgunBoostTier);
+        double impactMultiplier = SkillDamageMultiplier(ShotgunImpactId);
+        double boosted = WithShotgunBoost(DamageCalculator.WeaponPelletDamage(weapon, InputGrade.Perfect)) * impactMultiplier;
         FireShotgunPellets(weapon, boosted, weapon.PelletCount);
 
         _controller.LaunchImpact(-forward * ShotgunImpactLaunchSpeed);
 
         Vector3 shockwaveCenter = _controller.GlobalPosition;
         ShockwaveEffectSpawner.Spawn(_controller, shockwaveCenter, ShotgunImpactShockwaveRadius);
-        ApplyShockwavePull(shockwaveCenter, weapon.Id);
+        ApplyShockwavePull(shockwaveCenter, weapon.Id, ShotgunImpactShockwaveDamage * impactMultiplier);
+
+        if (SkillEnhancementEffects.ImpactBlackHole(EnhancementLevel(ShotgunImpactId)) is { } blackHole)
+            SpawnBlackHole(shockwaveCenter, blackHole, boosted * weapon.PelletCount, weapon.Id);
 
         GD.Print("[SkillCaster] 충격탄 발동! 반동으로 튕겨나갑니다.");
     }
 
+    /// <summary>충격파가 퍼진 자리에 블랙홀 필드(BlackHoleField)를 남긴다 — 플레이어는 충격탄의
+    /// 반동으로 이미 튕겨나가는 중이라, 필드는 플레이어를 따라가지 않고 그 자리에 고정된다.
+    /// volleyDamage는 산탄 한 번 분량의 피해 — 지속 피해와 붕괴 폭발이 여기에 Spec의 배율을 곱한다.</summary>
+    private void SpawnBlackHole(Vector3 center, BlackHoleSpec spec, double volleyDamage, string weaponId)
+    {
+        var field = new BlackHoleField();
+        field.Configure(spec, volleyDamage, weaponId);
+        _controller.GetTree().CurrentScene.AddChild(field);
+        field.GlobalPosition = center;
+    }
+
     /// <summary>충격파 반경 안 "monster" 그룹 전부에 고정 데미지를 주고
     /// (Enemy.TakeDamage) 충격파 중심으로 끌어당긴다(Enemy.Pull).</summary>
-    private void ApplyShockwavePull(Vector3 center, string weaponId)
+    private void ApplyShockwavePull(Vector3 center, string weaponId, double shockwaveDamage)
     {
         foreach (Node node in _controller.GetTree().GetNodesInGroup("monster"))
         {
@@ -611,7 +647,7 @@ public sealed class SkillCaster
                 continue;
 
             if (body is IDamageable damageable)
-                damageable.TakeDamage(ShotgunImpactShockwaveDamage, weaponId);
+                damageable.TakeDamage(shockwaveDamage, weaponId);
             if (body is Enemy enemy)
                 enemy.Pull(center, ShotgunImpactPullSpeed);
         }

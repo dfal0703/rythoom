@@ -10,3 +10,4 @@ MaxHealth = 120.0
 MoveSpeed = 3.4
 ContactDamage = 20.0
 DarkVariant = true
+ExperienceReward = 5.0

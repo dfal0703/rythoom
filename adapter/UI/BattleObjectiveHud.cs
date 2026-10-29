@@ -99,8 +99,12 @@ public partial class BattleObjectiveHud : Control
             contentHeight += size.Y;
         }
 
+        string summonedText = _gameManager.LegionStrengthStep > 0
+            ? $"{LegionSummonedText} (강화 {_gameManager.LegionStrengthStep})"
+            : LegionSummonedText;
+
         if (legionActive)
-            Measure(LegionSummonedText, TimerFontSize);
+            Measure(summonedText, TimerFontSize);
         else
         {
             Measure(LegionCountdownLabel, ObjectiveFontSize);
@@ -122,7 +126,7 @@ public partial class BattleObjectiveHud : Control
 
         if (legionActive)
         {
-            y = DrawRightAlignedLine(font, LegionSummonedText, TimerFontSize, y, TimerColor);
+            y = DrawRightAlignedLine(font, summonedText, TimerFontSize, y, TimerColor);
         }
         else
         {

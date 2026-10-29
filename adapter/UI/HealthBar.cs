@@ -15,6 +15,8 @@ public partial class HealthBar : Control
     [Export] public float BarHeight = 22f;
     [Export] public Color BackgroundColor = new(0f, 0f, 0f, 0.45f);
     [Export] public Color FillColor = new(0.85f, 0.2f, 0.2f, 0.9f);
+    [Export] public Color ShieldColor = new(0.4f, 0.75f, 1f, 0.95f);
+    [Export] public float ShieldStripHeight = 6f;
     [Export] public Color BorderColor = new(1f, 1f, 1f, 0.5f);
     [Export] public float BorderWidth = 1.25f;
     [Export] public int FontSize = 14;
@@ -47,9 +49,18 @@ public partial class HealthBar : Control
         if (filledWidth > 0f)
             DrawRect(new Rect2(rect.Position, new Vector2(filledWidth, BarHeight)), FillColor, true);
 
+        // 보호막이 있으면 막대 아래쪽에 파란 띠로 남은 비율을 겹쳐 그린다.
+        if (_health.Shield > 0.0 && _health.MaxShield > 0.0)
+        {
+            float shieldRatio = Mathf.Clamp((float)(_health.Shield / _health.MaxShield), 0f, 1f);
+            DrawRect(new Rect2(rect.Position.X, rect.End.Y - ShieldStripHeight, BarWidth * shieldRatio, ShieldStripHeight), ShieldColor, true);
+        }
+
         DrawRect(rect, BorderColor, false, BorderWidth);
 
-        string label = $"{_health.CurrentHealth:0} / {_health.MaxHealth:0}";
+        string label = _health.Shield > 0.0
+            ? $"{_health.CurrentHealth:0} / {_health.MaxHealth:0}  (+{_health.Shield:0})"
+            : $"{_health.CurrentHealth:0} / {_health.MaxHealth:0}";
         Font font = ThemeDB.FallbackFont;
         Vector2 textSize = font.GetStringSize(label, HorizontalAlignment.Left, -1f, FontSize);
         Vector2 textPos = new(

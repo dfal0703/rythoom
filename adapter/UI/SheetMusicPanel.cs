@@ -13,7 +13,8 @@ namespace Rythoom.Adapter.UI;
 /// 보여준다 — 꼭짓점 4개는 정박(0/1/2/3), 각 변 중점은 엇박(.5). 노트가 있으면
 /// 그 무기 색(ElementColor)으로 채운 점, 없으면 빈 고리만.
 ///
-/// Refresh()가 장착 무기 ID로 WeaponSheetMusicLibrary를 조회해 4슬롯을 채운다.
+/// Refresh()가 장착 무기 ID로 GameManager.GetActiveSheetMusic을 조회해 4슬롯을 채운다 —
+/// 전투 중에는 해금한 악보만 채워지고 나머지는 빈 슬롯이다.
 /// 콤보로 발동하는 버프의 단계/지속시간 표시는 별도의 BuffBar가 맡고, 여기는
 /// 순수하게 악보 4슬롯만 그린다.
 /// </summary>
@@ -54,6 +55,7 @@ public partial class SheetMusicPanel : Control
         _combat = GetNode<PlayerCombat>("%Combat");
 
         _gameManager.EquippedWeaponChanged += OnLoadoutChanged;
+        _gameManager.SheetMusicChanged += Refresh;
         _combat.ComboMatched += OnComboMatched;
         Refresh();
     }
@@ -61,6 +63,7 @@ public partial class SheetMusicPanel : Control
     public override void _ExitTree()
     {
         _gameManager.EquippedWeaponChanged -= OnLoadoutChanged;
+        _gameManager.SheetMusicChanged -= Refresh;
         _combat.ComboMatched -= OnComboMatched;
     }
 
@@ -87,7 +90,7 @@ public partial class SheetMusicPanel : Control
 
     private void Refresh()
     {
-        var preset = WeaponSheetMusicLibrary.Find(_gameManager.EquippedWeaponId);
+        var preset = _gameManager.GetActiveSheetMusic(_gameManager.EquippedWeaponId);
         for (int i = 0; i < _currentSheets.Length; i++)
             _currentSheets[i] = preset?.Slots[i];
 

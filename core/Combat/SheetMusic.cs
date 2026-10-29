@@ -19,5 +19,8 @@ public sealed record SheetMusic(string SkillId, IReadOnlyList<BeatNote?> Beats)
     public const int TicksPerBeat = 2;
     public const int TickCount = 8;
 
+    /// <summary>아무 노트도 없는 빈 악보 — 비어있는 슬롯을 채울 때 공용으로 쓴다.</summary>
+    public static readonly SheetMusic Empty = new("", new BeatNote?[TickCount]);
+
     public bool IsEmpty => Beats.All(b => b is null);
 }

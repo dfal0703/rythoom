@@ -34,18 +34,19 @@ public sealed class BuffTracker
     private readonly Dictionary<string, Entry> _buffs = new();
     private readonly List<string> _order = new();
 
-    /// <summary>버프를 발동(또는 재발동)한다. 처음 발동하는 id면 maxTier/durationSeconds로
-    /// 새 StackingSkillBuff를 만들어 슬롯에 추가한다 — 이미 있는 id면 이 두 인자는
-    /// 무시되고(첫 등록 때 값을 계속 쓴다) 기존 버프의 단계/지속시간만 갱신된다.</summary>
+    /// <summary>버프를 발동(또는 재발동)한다. 처음 발동하는 id면 durationSeconds로 새
+    /// StackingSkillBuff를 만들어 슬롯에 추가한다 — 이미 있는 id면 durationSeconds는
+    /// 무시되고(첫 등록 때 값을 계속 쓴다) 기존 버프의 단계/지속시간만 갱신된다.
+    /// maxTier는 호출마다 적용되므로 스킬 강화로 최대 단계가 바뀌어도 바로 반영된다.</summary>
     public void Trigger(string id, int maxTier, double durationSeconds, double nowSeconds)
     {
         if (!_buffs.TryGetValue(id, out var entry))
         {
-            entry = new Entry { Buff = new StackingSkillBuff(maxTier, durationSeconds) };
+            entry = new Entry { Buff = new StackingSkillBuff(durationSeconds) };
             _buffs[id] = entry;
             _order.Add(id);
         }
-        entry.Buff.Trigger(nowSeconds);
+        entry.Buff.Trigger(nowSeconds, maxTier);
     }
 
     /// <summary>이 버프의 아이콘 표시 문구를 설정 — 등록돼 있지 않은 id면 아무 일도

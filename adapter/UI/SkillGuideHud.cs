@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Core.Combat;
+using Rythoom.Core.Items;
+using Rythoom.Core.Progression;
 
 namespace Rythoom.Adapter.UI;
 
@@ -106,13 +109,13 @@ public partial class SkillGuideHud : Control
         }
     }
 
-    /// <summary>지금 장착 무기의 악보 슬롯 중 비어있지 않은 것만 골라 설명 문구로
-    /// 바꾼다. 등록된 콤보가 하나도 없는 무기(대부분의 무기가 아직 그렇다)는
-    /// 안내 문구 한 줄로 대체한다.</summary>
-    private static List<string> BuildSkillLines(string weaponId)
+    /// <summary>지금 장착 무기에서 쓸 수 있는 악보 슬롯(전투 중에는 해금한 것만) 중 비어있지
+    /// 않은 것을 골라 설명 문구로 바꾼다. 쓸 수 있는 콤보가 하나도 없으면 안내 문구 한 줄로
+    /// 대체한다.</summary>
+    private List<string> BuildSkillLines(string weaponId)
     {
         var lines = new List<string>();
-        var preset = WeaponSheetMusicLibrary.Find(weaponId);
+        var preset = _gameManager.GetActiveSheetMusic(weaponId);
         if (preset is null)
         {
             lines.Add("장착된 무기가 없습니다.");
@@ -124,11 +127,40 @@ public partial class SkillGuideHud : Control
             if (sheet.IsEmpty)
                 continue;
             lines.Add(SkillDescriptions.Find(sheet.SkillId) ?? sheet.SkillId);
+
+            int enhancementLevel = _gameManager.SkillEnhancements.LevelOf(sheet.SkillId);
+            for (int level = 1; level <= enhancementLevel; level++)
+            {
+                string? effect = SkillDescriptions.FindEnhancement(sheet.SkillId, level);
+                if (effect is not null)
+                    lines.Add($"    강화 {level} : {effect}");
+            }
+
+            int damageBoosts = _gameManager.SkillEnhancements.DamageBoostLevelOf(sheet.SkillId);
+            if (damageBoosts > 0)
+                lines.Add($"    피해 증가 : +{damageBoosts * SkillEnhancements.DamageBoostPerLevel * 100:0}%");
         }
 
         if (lines.Count == 0)
-            lines.Add("이 무기는 아직 등록된 콤보 스킬이 없습니다.");
+        {
+            bool weaponHasSheets = WeaponSheetMusicLibrary.Find(weaponId)?.Slots.Any(sheet => !sheet.IsEmpty) ?? false;
+            lines.Add(weaponHasSheets
+                ? $"아직 해금한 악보가 없습니다. {LevelUpChoicePolicy.FirstSheetLevel}레벨에 첫 악보를 고를 수 있습니다."
+                : "이 무기는 아직 등록된 콤보 스킬이 없습니다.");
+        }
 
+        AppendItemLines(lines);
         return lines;
+    }
+
+    /// <summary>얻은 아이템을 "아이템 이름 Lv.n — 효과" 줄로 스킬 설명 아래에 붙인다.</summary>
+    private void AppendItemLines(List<string> lines)
+    {
+        var items = _gameManager.Progression.Items;
+        foreach (var item in items.Owned())
+        {
+            int level = items.LevelOf(item);
+            lines.Add($"[아이템] {ItemDescriptions.NameOf(item)} Lv.{level} — {ItemDescriptions.Describe(item, level)}");
+        }
     }
 }

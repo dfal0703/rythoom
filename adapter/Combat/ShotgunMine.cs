@@ -1,4 +1,5 @@
 using Godot;
+using Rythoom.Core.Combat;
 
 namespace Rythoom.Adapter.Combat;
 
@@ -19,6 +20,11 @@ namespace Rythoom.Adapter.Combat;
 ///
 /// 터질 때 ExplosionEffectSpawner로 짧은 폭발 플래시를 남긴다 — 실제 반경
 /// (ExplosionRadius)만큼 크기를 맞춰서 데미지 범위와 시각 효과가 일치하게 한다.
+///
+/// 스킬 강화에 따라 Configure가 폭발 반경과 여진 배율(AftershockMultiplier)을 정해준다. 여진
+/// 배율이 0보다 크면 첫 폭발 뒤 AftershockDelaySeconds 만큼 사라지지 않고 숨어 있다가 같은
+/// 자리에서 AftershockRadiusMultiplier배 넓은 폭발을 피해 배율만큼으로 한 번 더 일으킨다.
+/// 각 지뢰의 첫 폭발은 한 번만 일어난다(_detonated).
 ///
 /// shotgun_mine.tscn의 collision_mask는 3(장애물+지형)이다 — 기본값 1(장애물만)
 /// 로는 ProceduralArena.TerrainCollisionLayer(=2)의 지형 바닥을 감지하지 못해
@@ -53,9 +59,18 @@ public partial class ShotgunMine : Area3D
 
     private static readonly Color MineColor = new(0.85f, 0.1f, 0.1f);
 
+    /// <summary>여진이 일어나기까지의 지연(초).</summary>
+    [Export] public float AftershockDelaySeconds = (float)SkillEnhancementEffects.MineAftershockDelaySeconds;
+
+    /// <summary>여진 폭발 반경이 첫 폭발 반경의 몇 배인지.</summary>
+    [Export] public float AftershockRadiusMultiplier = (float)SkillEnhancementEffects.MineAftershockRadiusMultiplier;
+
     public Vector3 Direction { get; private set; } = Vector3.Forward;
     public double Damage { get; private set; }
     public string WeaponId { get; private set; } = "";
+
+    /// <summary>여진 폭발의 피해 배율(첫 폭발 대비) — 0이면 여진 없음.</summary>
+    public double AftershockMultiplier { get; private set; }
 
     /// <summary>무장 후 폭발 판정(damageable 그룹 전체 스캔)을 몇 물리 프레임마다
     /// 한 번씩만 하도록 완화한 값 — 지뢰 수 × 몬스터 수만큼 매 프레임 스캔하는
@@ -69,12 +84,19 @@ public partial class ShotgunMine : Area3D
     private float _landedElapsed;
     private bool _armed;
     private int _detonateScanCounter;
+    private bool _detonated;
+    /// <summary>0 이상이면 여진 대기 중 — 남은 시간(초). 음수면 대기 아님.</summary>
+    private float _aftershockCountdown = -1f;
 
-    public void Configure(Vector3 direction, double damage, string weaponId)
+    public void Configure(Vector3 direction, double damage, string weaponId,
+        float? explosionRadius = null, double aftershockMultiplier = 0.0)
     {
         Direction = direction.Normalized();
         Damage = damage;
         WeaponId = weaponId;
+        if (explosionRadius is { } radius)
+            ExplosionRadius = radius;
+        AftershockMultiplier = aftershockMultiplier;
     }
 
     public override void _Ready()
@@ -87,6 +109,17 @@ public partial class ShotgunMine : Area3D
 
     public override void _PhysicsProcess(double delta)
     {
+        if (_detonated)
+        {
+            if (_aftershockCountdown >= 0f)
+            {
+                _aftershockCountdown -= (float)delta;
+                if (_aftershockCountdown < 0f)
+                    Aftershock();
+            }
+            return;
+        }
+
         if (!_landed)
         {
             _velocity.Y -= FallGravity * (float)delta;
@@ -165,25 +198,56 @@ public partial class ShotgunMine : Area3D
     /// 주고 스스로 사라진다. 아무도 없으면 아무 일도 안 하고 false.</summary>
     private bool TryDetonate()
     {
+        bool hit = DamageTargetsInRadius(ExplosionRadius, Damage);
+        if (hit)
+            Detonate();
+        return hit;
+    }
+
+    /// <summary>radius 안의 IDamageable 전부에 damage를 주고, 하나라도 줬는지 반환.</summary>
+    private bool DamageTargetsInRadius(float radius, double damage)
+    {
         bool hit = false;
         foreach (Node node in GetTree().GetNodesInGroup("damageable"))
         {
             if (node is not Node3D target)
                 continue;
-            if (target.GlobalPosition.DistanceTo(GlobalPosition) > ExplosionRadius)
+            if (target.GlobalPosition.DistanceTo(GlobalPosition) > radius)
                 continue;
             if (target is IDamageable damageable)
             {
-                damageable.TakeDamage(Damage, WeaponId);
+                damageable.TakeDamage(damage, WeaponId);
                 hit = true;
             }
         }
-
-        if (hit)
-        {
-            ExplosionEffectSpawner.Spawn(this, GlobalPosition, ExplosionRadius);
-            QueueFree();
-        }
         return hit;
+    }
+
+    /// <summary>폭발 플래시를 남기고, 여진이 있으면 숨어서 기다리고 없으면 사라진다. 이미 터졌으면 아무 일도
+    /// 안 한다.</summary>
+    private void Detonate()
+    {
+        if (_detonated)
+            return;
+        _detonated = true;
+
+        ExplosionEffectSpawner.Spawn(this, GlobalPosition, ExplosionRadius);
+        if (AftershockMultiplier <= 0.0)
+        {
+            QueueFree();
+            return;
+        }
+
+        _aftershockCountdown = AftershockDelaySeconds;
+        Visible = false;
+    }
+
+    /// <summary>여진 — 같은 자리에서 더 넓은 폭발이 피해 배율만큼으로 한 번 더 일어나고 사라진다.</summary>
+    private void Aftershock()
+    {
+        float radius = ExplosionRadius * AftershockRadiusMultiplier;
+        DamageTargetsInRadius(radius, Damage * AftershockMultiplier);
+        ExplosionEffectSpawner.Spawn(this, GlobalPosition, radius);
+        QueueFree();
     }
 }

@@ -1,6 +1,7 @@
 using Godot;
 using Rythoom.Adapter.Autoload;
 using Rythoom.Adapter.Resources;
+using Rythoom.Core.Combat;
 using Rythoom.Core.MapGen;
 
 namespace Rythoom.Adapter.Combat;
@@ -34,6 +35,10 @@ public partial class EnemySpawner : Node3D
     /// (battlemap1.tscn "LegionEnemySpawner")만 false로 둬서 타이머 종료 후 합류하도록
     /// 한다.</summary>
     [Export] public bool StartActive = true;
+
+    /// <summary>true면 새로 낳는 몬스터가 재앙의 군단 강화 단계(GameManager.LegionStrengthStep)만큼
+    /// 강해진다 — "재앙의 군단" 전용 스폰 노드만 켠다.</summary>
+    [Export] public bool GrowsStronger = false;
 
     /// <summary>살아있는 "monster" 그룹 전체 개수가 이 값 이상이면 스폰을 건너뛴다 —
     /// 몬스터 수에 비례해 느려지는 로직(오르기 레이캐스트, AI 등)의 성능을 지키기
@@ -114,10 +119,14 @@ public partial class EnemySpawner : Node3D
 
         var enemy = _enemyScene.Instantiate<Enemy>();
         var definition = (EnemyResourceOverride ?? GD.Load<EnemyResource>("res://resources/enemies/basic.tres")).ToCore();
+        if (GrowsStronger)
+            definition = LegionScaling.Scale(definition, _gameManager.LegionStrengthStep);
         enemy.Configure(definition, _heightField!, _player);
-        // GlobalPosition은 트리에 들어간 뒤에 설정 — Projectile과 동일한 이유.
+        // 트리에 넣기 전에 위치를 정한다(씬 루트가 항등 변환이라 로컬 = 월드). 넣은 뒤에 옮기면 몬스터가
+        // 물리 공간에 월드 원점에서 먼저 생겨, 그때 원점 근처에 서 있던 플레이어를 몬스터 위로 밀어 올리고
+        // 몬스터가 옮겨질 때 발판처럼 같이 실려 간다.
+        enemy.Position = spawnPosition.Value;
         GetTree().CurrentScene.AddChild(enemy);
-        enemy.GlobalPosition = spawnPosition.Value;
     }
 
     private Vector3? RandomSpawnPositionAroundPlayer()

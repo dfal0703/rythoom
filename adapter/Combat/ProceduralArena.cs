@@ -86,6 +86,34 @@ public partial class ProceduralArena : Node3D
 	/// 나는 것도 "모서리 스폰"으로 취급.</summary>
 	[Export] public float BlackAltarBoundaryMargin = 8f;
 
+	/// <summary>스탯 제단·보물 상자 같은 소품 배치의 공용 평지 규칙. 소품이 차지하는 원 전체가 평지 한 층
+	/// 안에 들어와야 하므로 중심과 원 둘레 PropRingSamples곳의 경사/높이를 모두 검사하고, 절벽·나무와
+	/// 겹치지 않게 한다(PropTreeMargin은 나무와의 최소 간격에 더하는 여유).</summary>
+	[Export] public double PropMaxSlope = 0.05;
+	/// <summary>원 둘레의 높이가 중심과 이 값(m) 넘게 다르면 후보에서 뺀다 — 원이 층 경계에 걸치지 않게.</summary>
+	[Export] public double PropMaxHeightVariation = 0.2;
+	[Export] public float PropBoundaryMargin = 12f;
+
+	private const int PropPlacementAttempts = 6000;
+	private const int PropRingSamples = 8;
+	private const float PropTreeMargin = 0.5f;
+
+	/// <summary>맵에 흩어 놓는 스탯 제단(StatAltar)의 개수와 간격. 플레이어 스폰 지점(원점)에서
+	/// StatAltarSpawnClearance만큼은 떨어뜨려 시작하자마자 제단 위에 서 있지 않게 한다.</summary>
+	[Export] public int StatAltarCount = 6;
+	[Export] public float StatAltarRadius = 3.5f;
+	[Export] public float StatAltarSpawnClearance = 25f;
+	[Export] public float StatAltarMinSpacing = 35f;
+	[Export] public float StatAltarBlackAltarClearance = 20f;
+
+	/// <summary>맵에 흩어 놓는 보물 상자(TreasureChest)의 개수와 간격 — 제단/검은색 제단과도
+	/// TreasureChestAltarClearance 이상 떨어뜨린다. TreasureChestRadius는 상자가 차지하는 평지 원 반지름.</summary>
+	[Export] public int TreasureChestCount = 10;
+	[Export] public float TreasureChestRadius = 1.2f;
+	[Export] public float TreasureChestSpawnClearance = 15f;
+	[Export] public float TreasureChestMinSpacing = 22f;
+	[Export] public float TreasureChestAltarClearance = 12f;
+
 	/// <summary>평지 색(잔디) — 걸을 수 있는 경사는 DirtColor로 덮어써 갈색으로
 	/// 표시한다. 셰이더/텍스처 없이 정점 색만 써서 리소스를 아낀다.</summary>
 	private static readonly Color GrassColor = new(0.29f, 0.5f, 0.22f);
@@ -136,7 +164,9 @@ public partial class ProceduralArena : Node3D
 		BuildTerrain();
 		BuildBoundaryWalls();
 		BuildObstacles(obstacles);
-		SpawnBlackAltar();
+		Vector2 blackAltarXZ = SpawnBlackAltar();
+		var altarPositions = SpawnStatAltars(obstacles, seed, blackAltarXZ);
+		SpawnTreasureChests(obstacles, seed, blackAltarXZ, altarPositions);
 
 		PathGrid = ArenaPathGrid.Build(ArenaHalfSize, obstacles);
 
@@ -293,7 +323,7 @@ public partial class ProceduralArena : Node3D
 	/// <summary>격자로 HeightField.SampleHeight를 훑어 "평지"(BlackAltarMaxSlope 이하
 	/// 경사, 절벽/아레나 경계에서 각각 마진 이상 떨어짐) 중 가장 높은 지점을 찾고,
 	/// 거기에 BlackAltarScene(기본 res://scenes/black_altar.tscn)을 소환한다.</summary>
-	private void SpawnBlackAltar()
+	private Vector2 SpawnBlackAltar()
 	{
 		var scene = BlackAltarScene ?? GD.Load<PackedScene>("res://scenes/black_altar.tscn");
 		var (x, z, y) = FindHighestFlatPoint();
@@ -302,6 +332,116 @@ public partial class ProceduralArena : Node3D
 		AddChild(altar);
 		altar.GlobalPosition = new Vector3((float)x, (float)y, (float)z);
 		GD.Print($"[ProceduralArena] 검은색 제단 소환 위치: ({x:F1}, {y:F1}, {z:F1})");
+		return new Vector2((float)x, (float)z);
+	}
+
+	/// <summary>스탯 제단을 StatAltarCount개까지 배치하고 놓은 자리(XZ)를 반환한다 — 무작위 후보를 뽑아
+	/// IsFlatFreeCircle과 간격 규칙을 통과하는 자리만 채택한다(시드가 같으면 같은 배치). 조건이 빡빡해
+	/// 개수를 못 채우면 채운 만큼만 두고 경고한다.</summary>
+	private List<Vector2> SpawnStatAltars(List<ObstaclePlacement> obstacles, int seed, Vector2 blackAltarXZ)
+	{
+		var random = new System.Random(seed ^ 0x51A7);
+		double bound = ArenaHalfSize - PropBoundaryMargin;
+		var placed = new List<Vector2>();
+
+		for (int attempt = 0; attempt < PropPlacementAttempts && placed.Count < StatAltarCount; attempt++)
+		{
+			double x = (random.NextDouble() * 2.0 - 1.0) * bound;
+			double z = (random.NextDouble() * 2.0 - 1.0) * bound;
+			var spot = new Vector2((float)x, (float)z);
+			if (spot.Length() < StatAltarSpawnClearance || spot.DistanceTo(blackAltarXZ) < StatAltarBlackAltarClearance)
+				continue;
+			if (IsTooCloseToAny(spot, placed, StatAltarMinSpacing) || !IsFlatFreeCircle(x, z, StatAltarRadius, obstacles))
+				continue;
+
+			double y = HeightField.SampleHeight(x, z);
+			var altar = new StatAltar { Radius = StatAltarRadius };
+			AddChild(altar);
+			altar.GlobalPosition = new Vector3((float)x, (float)y, (float)z);
+			placed.Add(spot);
+			GD.Print($"[ProceduralArena] 스탯 제단 소환 위치: ({x:F1}, {y:F1}, {z:F1})");
+		}
+
+		if (placed.Count < StatAltarCount)
+			GD.PushWarning($"[ProceduralArena] 스탯 제단 {StatAltarCount}개 중 {placed.Count}개만 배치했습니다 — 배치 조건이 너무 빡빡합니다.");
+		return placed;
+	}
+
+	/// <summary>보물 상자를 TreasureChestCount개까지 배치한다 — 스탯 제단과 같은 방식이고, 검은색 제단과
+	/// 이미 놓인 스탯 제단(altarPositions)에서도 TreasureChestAltarClearance 이상 떨어뜨린다.</summary>
+	private void SpawnTreasureChests(List<ObstaclePlacement> obstacles, int seed, Vector2 blackAltarXZ, List<Vector2> altarPositions)
+	{
+		var random = new System.Random(seed ^ 0x7C35);
+		double bound = ArenaHalfSize - PropBoundaryMargin;
+		var placed = new List<Vector2>();
+
+		for (int attempt = 0; attempt < PropPlacementAttempts && placed.Count < TreasureChestCount; attempt++)
+		{
+			double x = (random.NextDouble() * 2.0 - 1.0) * bound;
+			double z = (random.NextDouble() * 2.0 - 1.0) * bound;
+			var spot = new Vector2((float)x, (float)z);
+			if (spot.Length() < TreasureChestSpawnClearance || spot.DistanceTo(blackAltarXZ) < TreasureChestAltarClearance)
+				continue;
+			if (IsTooCloseToAny(spot, altarPositions, TreasureChestAltarClearance + StatAltarRadius)
+				|| IsTooCloseToAny(spot, placed, TreasureChestMinSpacing)
+				|| !IsFlatFreeCircle(x, z, TreasureChestRadius, obstacles))
+				continue;
+
+			double y = HeightField.SampleHeight(x, z);
+			var chest = new TreasureChest();
+			AddChild(chest);
+			chest.GlobalPosition = new Vector3((float)x, (float)y, (float)z);
+			// 상자 정면이 항상 같은 방향이면 단조로우니 시드 기반으로 돌려 놓는다.
+			chest.RotationDegrees = new Vector3(0f, (float)(random.NextDouble() * 360.0), 0f);
+			placed.Add(spot);
+			GD.Print($"[ProceduralArena] 보물 상자 소환 위치: ({x:F1}, {y:F1}, {z:F1})");
+		}
+
+		if (placed.Count < TreasureChestCount)
+			GD.PushWarning($"[ProceduralArena] 보물 상자 {TreasureChestCount}개 중 {placed.Count}개만 배치했습니다 — 배치 조건이 너무 빡빡합니다.");
+	}
+
+	private static bool IsTooCloseToAny(Vector2 spot, List<Vector2> others, float minDistance)
+	{
+		foreach (var other in others)
+			if (spot.DistanceTo(other) < minDistance)
+				return true;
+		return false;
+	}
+
+	/// <summary>(x, z)를 중심으로 한 반지름 radius의 원이 소품을 놓을 수 있는 자리인지 — 절벽에서 떨어져
+	/// 있고, 중심과 원 둘레 PropRingSamples곳이 모두 PropMaxSlope 이하의 평지이며 높이가 중심과
+	/// PropMaxHeightVariation 이내(한 층)이고, 나무와 겹치지 않아야 한다.</summary>
+	private bool IsFlatFreeCircle(double x, double z, double radius, List<ObstaclePlacement> obstacles)
+	{
+		if (HeightField.IsNearCliffEdge(x, z, radius + 1.5))
+			return false;
+
+		double centerHeight = HeightField.SampleHeight(x, z);
+		for (int i = -1; i < PropRingSamples; i++)
+		{
+			double sx = x, sz = z;
+			if (i >= 0)
+			{
+				double angle = Mathf.Tau * i / PropRingSamples;
+				sx += System.Math.Cos(angle) * radius;
+				sz += System.Math.Sin(angle) * radius;
+			}
+			if (HeightField.SlopeAt(sx, sz) > PropMaxSlope)
+				return false;
+			if (System.Math.Abs(HeightField.SampleHeight(sx, sz) - centerHeight) > PropMaxHeightVariation)
+				return false;
+		}
+
+		foreach (var tree in obstacles)
+		{
+			double dx = tree.X - x, dz = tree.Z - z;
+			double minDistance = radius + tree.Radius + PropTreeMargin;
+			if (dx * dx + dz * dz < minDistance * minDistance)
+				return false;
+		}
+
+		return true;
 	}
 
 	/// <summary>평지 조건(경사/절벽/경계 마진)을 만족하는 후보 중 가장 높은 지점을

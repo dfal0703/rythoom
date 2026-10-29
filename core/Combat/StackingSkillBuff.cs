@@ -1,31 +1,33 @@
 namespace Rythoom.Core.Combat;
 
 /// <summary>
-/// 재발동마다 단계가 오르고 지속시간이 갱신되는 중첩형 스킬 버프(예: 산탄총 "산탄
-/// 강화"). Godot에 의존하지 않는다 — 실제 시간 소스는 Adapter가 매 호출마다
-/// nowSeconds로 주입한다(자체 타이머 없음).
+/// 재발동하면 지속시간이 갱신되고, 최대 단계(maxTier)가 2 이상이면 단계도 함께 오르는
+/// 스킬 버프(예: 산탄총 "산탄 강화"). maxTier가 1이면 단계는 오르지 않고 지속시간만
+/// 갱신되는 단일 갱신형이다. 최대 단계는 Trigger마다 넘기므로 스킬 강화처럼 판 도중
+/// 바뀌는 값을 그대로 반영한다. Godot에 의존하지 않는다 — 실제 시간 소스는 Adapter가
+/// 매 호출마다 nowSeconds로 주입한다(자체 타이머 없음).
 /// </summary>
 public sealed class StackingSkillBuff
 {
-    private readonly int _maxTier;
     private readonly double _durationSeconds;
     private double _expireAtSeconds = double.NegativeInfinity;
 
-    public StackingSkillBuff(int maxTier, double durationSeconds)
+    public StackingSkillBuff(double durationSeconds)
     {
-        _maxTier = maxTier;
         _durationSeconds = durationSeconds;
     }
 
     /// <summary>지금(nowSeconds) 기준으로 버프가 아직 유효한지.</summary>
     public bool IsActive(double nowSeconds) => nowSeconds < _expireAtSeconds;
 
-    /// <summary>재발동 — 아직 활성 중이면 단계를 1 올리고(최대 maxTier에서 멈춤),
-    /// 만료된 뒤였다면 1단계로 새로 시작한다. 어느 쪽이든 지속시간을 nowSeconds
-    /// 기준으로 다시 durationSeconds만큼 갱신한다.</summary>
-    public void Trigger(double nowSeconds)
+    /// <summary>재발동 — 아직 활성 중이면 단계를 1 올리고(maxTier에서 멈춤), 만료된
+    /// 뒤였다면 1단계로 새로 시작한다. 활성 중에 maxTier가 줄어들었다면 단계도 그
+    /// 값으로 내려간다. 어느 쪽이든 지속시간을 nowSeconds 기준으로 다시
+    /// durationSeconds만큼 갱신한다.</summary>
+    public void Trigger(double nowSeconds, int maxTier)
     {
-        Tier = IsActive(nowSeconds) ? System.Math.Min(Tier + 1, _maxTier) : 1;
+        int cap = System.Math.Max(maxTier, 1);
+        Tier = IsActive(nowSeconds) ? System.Math.Min(Tier + 1, cap) : 1;
         _expireAtSeconds = nowSeconds + _durationSeconds;
     }
 

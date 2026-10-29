@@ -50,6 +50,7 @@ EnemyScene = ExtResource("5")
 EnemyResourceOverride = ExtResource("8")
 SpawnIntervalSeconds = 1.2
 StartActive = false
+GrowsStronger = true
 
 [node name="Player" parent="." unique_id=1887847025 instance=ExtResource("2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5493457, 0)

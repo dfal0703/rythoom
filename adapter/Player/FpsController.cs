@@ -92,6 +92,22 @@ public partial class FpsController : CharacterBody3D
         _settings = GetNode<SettingsManager>("/root/SettingsManager");
         _sensitivityMultiplier = _settings.MouseSensitivity;
         _settings.SettingsChanged += () => _sensitivityMultiplier = _settings.MouseSensitivity;
+
+        _gameManager = GetNode<GameManager>("/root/GameManager");
+    }
+
+    private GameManager _gameManager = null!;
+    private PlayerHealth? _playerHealth;
+
+    /// <summary>스탯 제단의 이동 속도 보너스(와 "질주" 아이템의 피격 가속)가 반영된 실제 이동 속도(m/s).</summary>
+    public float EffectiveMoveSpeed
+    {
+        get
+        {
+            _playerHealth ??= GetNodeOrNull<PlayerHealth>("Health");
+            double hitSpeed = _playerHealth?.HitSpeedMultiplier ?? 1.0;
+            return MoveSpeed * (float)(_gameManager.Progression.Stats.MoveSpeedMultiplier * hitSpeed);
+        }
     }
 
     /// <summary>화면 흔들림 한 번 추가(누적, 최대 1) + 방향성 반동 킥 — SkillCaster가
@@ -203,8 +219,9 @@ public partial class FpsController : CharacterBody3D
             if (moveDir.LengthSquared() > 0)
                 moveDir = moveDir.Normalized();
 
-            velocity.X = moveDir.X * MoveSpeed;
-            velocity.Z = moveDir.Z * MoveSpeed;
+            float speed = EffectiveMoveSpeed;
+            velocity.X = moveDir.X * speed;
+            velocity.Z = moveDir.Z * speed;
         }
 
         Velocity = velocity;

@@ -112,14 +112,14 @@ public sealed class AmmoMagazine
         IsOverheated = false;
     }
 
-    /// <summary>탄창을 강제로 완전히 비우고 "과열" 재장전을 시작한다 —
-    /// 재장전 시간이 durationMultiplier배로 늘어나고, 그동안 IsOverheated가 true라
-    /// UI가 연기 이펙트를 보여줄 수 있다. "산탄 난사"처럼 자동 발사가 탄약을
-    /// 소모하지 않는 스킬이 끝난 뒤 대가로 탄창을 비우는 용도.</summary>
+    /// <summary>탄창을 강제로 완전히 비우고 재장전을 시작한다 — durationMultiplier가 1보다
+    /// 크면 재장전 시간이 그만큼 늘어나는 "과열" 재장전이라 그동안 IsOverheated가 true가 되어
+    /// UI가 연기 이펙트를 보여줄 수 있고, 1 이하면 평소 재장전이다. "산탄 난사"처럼 자동 발사가
+    /// 탄약을 소모하지 않는 스킬이 끝난 뒤 대가로 탄창을 비우는 용도.</summary>
     public void ForceEmptyAndReload(double nowSeconds, double durationMultiplier)
     {
         Ammo = 0;
-        StartReload(nowSeconds, durationMultiplier, overheated: true);
+        StartReload(nowSeconds, durationMultiplier, overheated: durationMultiplier > 1.0);
     }
 
     /// <summary>재장전 진행률(1=막 시작, 0=끝났거나 재장전 아님) — 진행 바가

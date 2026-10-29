@@ -1,6 +1,8 @@
 using Godot;
 using Rythoom.Adapter.Autoload;
+using Rythoom.Adapter.Player;
 using Rythoom.Core.Combat;
+using Rythoom.Core.Items;
 using Rythoom.Core.MapGen;
 
 namespace Rythoom.Adapter.Combat;
@@ -145,6 +147,19 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	[Export] public float ClimbMaxStepHeight = 1.3f;
 	[Export] public float ClimbRiseSpeed = 6f;
 
+	/// <summary>이동(MoveAndSlide) 갱신 간격(물리 틱 수) — 몬스터가 플레이어 주위로 몰리면 서로 부딪히는
+	/// MoveAndSlide가 틱 예산(60Hz에서 16.7ms)을 거의 다 써서 프레임이 늘어지므로, 몬스터마다 이 틱 수에
+	/// 한 번만 이동을 갱신하고 건너뛴 틱의 delta는 모아서 한꺼번에 쓴다(이동 속도는 그대로). 플레이어에서
+	/// FarMoveDistance(m) 이상 멀리 있으면 FarMoveUpdateStride를 쓴다. 몬스터끼리 갱신 틱이 어긋나도록
+	/// 인스턴스 ID로 위상을 나눈다(간격은 MovePhaseSpace의 약수여야 고르게 나뉜다).</summary>
+	[Export] public int MoveUpdateStride = 2;
+	[Export] public int FarMoveUpdateStride = 4;
+	[Export] public float FarMoveDistance = 25f;
+
+	private const int MovePhaseSpace = 12;
+	private int _movePhase;
+	private double _bankedMoveDelta;
+
 	/// <summary>"충격탄" 스킬의 충격파가 발동하면 SkillCaster가 이 시간(초) 동안
 	/// velocity.X/Z를 매 프레임 Pull이 지정한 지점 쪽으로 강제한다 — 그동안은
 	/// _target(플레이어) 추격을 건너뛰고, 시간이 다 되면 자동 복귀한다.</summary>
@@ -173,12 +188,30 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	private TerrainHeightField? _heightField;
 	private Node3D? _target;
 
+	/// <summary>아이템(독/밀치기/처형/흡혈) 효과에 쓰는 상태 — 독은 남은 시간 동안 PoisonTickSeconds마다
+	/// 피해를 주고, 밀치기는 수평 속도(x, z)가 시간에 따라 줄어든다.</summary>
+	private static readonly Color PoisonTint = new(0.55f, 1f, 0.45f, 1f);
+	private static readonly Color SlowTint = new(0.55f, 0.75f, 1f, 1f);
+	private double _slowFraction;
+	private float _slowRemaining;
+	private GameManager? _gameManager;
+	private PlayerHealth? _playerHealth;
+	private double _poisonDps;
+	private float _poisonRemaining;
+	private float _poisonTickTimer;
+	private Vector2 _knockbackVelocity;
+
 	private int _climbProbeCounter;
 	private float _climbProbeAccumulatedDelta;
 
 	/// <summary>PlayerHurtZone이 IContactDamageSource로 읽는 값 — 몬스터 종류마다
 	/// 다르다("재앙의 군단"은 4배).</summary>
-	public double ContactDamage => _definition.ContactDamage;
+	public double ContactDamage => Gm.IsTimeStopped ? 0.0 : _definition.ContactDamage;
+
+	/// <summary>이미 죽어서 쓰러지는 연출 중인지 — 미사일이 이런 몬스터를 목표로 삼지 않게 한다.</summary>
+	public bool IsDead => _dead;
+
+	private GameManager Gm => _gameManager ??= GetNode<GameManager>("/root/GameManager");
 
 	public void Configure(EnemyDefinition definition, TerrainHeightField heightField, Node3D target)
 	{
@@ -196,6 +229,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		// CharacterBody3D 충돌 예외 목록을 쓰므로 Projectile/ShotgunMine의 Area3D
 		// 피격 판정(damageable 그룹, 레이어 기반)에는 영향을 주지 않는다.
 		AddToGroup("monster");
+		_movePhase = (int)(GetInstanceId() % MovePhaseSpace);
 		SetupIcon();
 		SetupAura();
 		_hitSquash = new HitSquashEffect(this, SquashDuration, RecoverDuration);
@@ -246,15 +280,18 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 	/// <summary>"충격탄" 충격파 반경 안의 몬스터를 towardPosition(충격파 중심, 보통
 	/// 플레이어 위치) 쪽으로 PullDuration 동안 끌어당긴다. SkillCaster가 충격파
-	/// 스폰과 동시에 반경 안 "monster" 그룹 전부에 호출한다.</summary>
-	public void Pull(Vector3 towardPosition, float speed)
+	/// 스폰과 동시에 반경 안 "monster" 그룹 전부에 호출한다. grantInvincibility가
+	/// false면 PullInvincibilitySeconds 무적을 걸지 않는다 — 블랙홀(BlackHoleField)처럼
+	/// 끌어당김을 매 프레임 갱신하는 호출자가 몬스터를 영구 무적으로 만들지 않게 한다.</summary>
+	public void Pull(Vector3 towardPosition, float speed, bool grantInvincibility = true)
 	{
 		if (_dead)
 			return;
 		_pullTimer = PullDuration;
 		_pullTarget = towardPosition;
 		_pullSpeed = speed;
-		_pullInvincibleTimer = PullInvincibilitySeconds;
+		if (grantInvincibility)
+			_pullInvincibleTimer = PullInvincibilitySeconds;
 	}
 
 	public override void _PhysicsProcess(double delta)
@@ -269,6 +306,24 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 		if (_pullInvincibleTimer > 0f)
 			_pullInvincibleTimer -= (float)delta;
+
+		TickPoison((float)delta);
+		if (_dead)
+			return;
+		TickSlow((float)delta);
+
+		// 시간 정지(아이템) 중에는 움직이지 않는다 — 쌓인 이동 시간도 버린다.
+		if (Gm.IsTimeStopped)
+		{
+			_bankedMoveDelta = 0.0;
+			return;
+		}
+
+		_bankedMoveDelta += delta;
+		if (!IsMoveTick())
+			return;
+		delta = _bankedMoveDelta;
+		_bankedMoveDelta = 0.0;
 
 		Vector3 velocity = Velocity;
 		velocity.Y = Mathf.Max(velocity.Y - Gravity * (float)delta, -TerminalFallSpeed);
@@ -306,8 +361,9 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 			if (toTarget.Length() > StopDistance)
 			{
 				intendedDir = toTarget.Normalized();
-				velocity.X = intendedDir.X * (float)_definition.MoveSpeed;
-				velocity.Z = intendedDir.Z * (float)_definition.MoveSpeed;
+				float chaseSpeed = (float)(_definition.MoveSpeed * (_slowRemaining > 0f ? 1.0 - _slowFraction : 1.0));
+				velocity.X = intendedDir.X * chaseSpeed;
+				velocity.Z = intendedDir.Z * chaseSpeed;
 			}
 			else
 			{
@@ -316,19 +372,26 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 			}
 		}
 
-		Velocity = velocity;
-		MoveAndSlide();
+		ApplyKnockback(ref velocity, (float)delta);
 
-		// 오르기 판정 레이캐스트(최대 3발)를 매 물리 프레임 대신 ClimbProbeIntervalFrames
-		// 프레임마다 한 번만 쏜다 — 몬스터 수에 비례해 스케일하는 부분이라 순수
-		// 최적화로 완화한다. 건너뛴 프레임들의 delta를 누적해서 넘기므로
+		// MoveAndSlide는 물리 틱 한 번 분량만 움직이므로, 건너뛴 틱만큼 속도를 키워서 넘기고 나온 뒤
+		// 되돌린다 — 안 그러면 갱신 간격만큼 느려진다.
+		float stepScale = Mathf.Max(1f, (float)(delta / GetPhysicsProcessDeltaTime()));
+		Velocity = velocity * stepScale;
+		MoveAndSlide();
+		Velocity /= stepScale;
+
+		// 오르기 판정 레이캐스트(최대 3발)는 이동 갱신 ClimbProbeIntervalFrames번에 한 번만, 그리고
+		// 이번 이동에서 벽에 막혔을 때만 쏜다 — 몬스터 수에 비례해 스케일하는 부분이라 순수
+		// 최적화로 완화한다. 건너뛴 갱신들의 delta를 누적해서 넘기므로
 		// ClimbRiseSpeed 기준 실제 상승 속도(m/s)는 그대로 유지된다.
 		_climbProbeAccumulatedDelta += (float)delta;
 		_climbProbeCounter++;
 		if (_climbProbeCounter >= ClimbProbeIntervalFrames)
 		{
 			_climbProbeCounter = 0;
-			ClimbOverBlockingMonsters(intendedDir, _climbProbeAccumulatedDelta);
+			if (IsOnWall())
+				ClimbOverBlockingMonsters(intendedDir, _climbProbeAccumulatedDelta);
 			_climbProbeAccumulatedDelta = 0f;
 		}
 		RecoverIfFallenThroughTerrain();
@@ -343,10 +406,20 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 	/// 찔러 명중률을 높인다.</summary>
 	private static readonly float[] ClimbProbeDistanceFractions = { 0.3f, 0.6f, 1.0f };
 
-	/// <summary>오르기 판정 레이캐스트를 매 물리 프레임이 아니라 이 프레임마다 한 번씩만
-	/// 쏜다 — 60fps 기준 2프레임(약 33ms)이라 체감 차이 없이 레이캐스트 수를 절반으로
-	/// 줄인다.</summary>
+	/// <summary>오르기 판정 레이캐스트를 이동 갱신 이 횟수에 한 번씩만 쏜다 — 체감 차이 없이
+	/// 레이캐스트 수를 줄인다.</summary>
 	private const int ClimbProbeIntervalFrames = 2;
+
+	/// <summary>이번 물리 틱이 이 몬스터의 이동 갱신 차례인지 — 플레이어와 멀수록 드물게 갱신한다.</summary>
+	private bool IsMoveTick()
+	{
+		Vector3 offset = _target!.GlobalPosition - GlobalPosition;
+		float horizontalSquared = offset.X * offset.X + offset.Z * offset.Z;
+		int stride = horizontalSquared >= FarMoveDistance * FarMoveDistance ? FarMoveUpdateStride : MoveUpdateStride;
+		if (stride <= 1)
+			return true;
+		return (Engine.GetPhysicsFrames() + (ulong)_movePhase) % (ulong)stride == 0;
+	}
 
 	private void ClimbOverBlockingMonsters(Vector3 intendedDir, float delta)
 	{
@@ -355,15 +428,14 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 
 		Vector3 moveDir = intendedDir.Normalized();
 		var spaceState = GetWorld3D().DirectSpaceState;
-		var exclude = new Godot.Collections.Array<Rid> { GetRid() };
+		var query = PhysicsRayQueryParameters3D.Create(Vector3.Zero, Vector3.Zero);
+		query.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
 
 		foreach (float fraction in ClimbProbeDistanceFractions)
 		{
 			Vector3 probeOrigin = GlobalPosition + moveDir * (ClimbProbeDistance * fraction) + Vector3.Up * ClimbMaxStepHeight;
-			Vector3 probeEnd = probeOrigin + Vector3.Down * (ClimbMaxStepHeight + 0.5f);
-
-			var query = PhysicsRayQueryParameters3D.Create(probeOrigin, probeEnd);
-			query.Exclude = exclude;
+			query.From = probeOrigin;
+			query.To = probeOrigin + Vector3.Down * (ClimbMaxStepHeight + 0.5f);
 			var hit = spaceState.IntersectRay(query);
 			if (hit.Count == 0)
 				continue;
@@ -412,8 +484,30 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		if (_dead || _pullInvincibleTimer > 0f)
 			return;
 
+		// 치명타 — 무기 공격(미사일 포함)마다 따로 굴린다. 독·가시·블랙홀 틱 같은 2차 피해는 치명타가 나지 않는다.
+		bool crit = false;
+		if (DamageSources.IsWeaponAttack(elementId))
+		{
+			var stats = Gm.Progression.Stats;
+			if (stats.CritChance > 0.0 && GD.Randf() < stats.CritChance)
+			{
+				amount *= stats.CritMultiplier;
+				crit = true;
+			}
+		}
+
+		double dealt = Mathf.Min(amount, Mathf.Max(_health, 0.0));
 		_health -= amount;
-		DamageNumberSpawner.Spawn(this, GlobalPosition + Vector3.Up * 1.3f, amount, elementId);
+		// 독/블랙홀 틱은 몬스터마다 촘촘히 들어와 숫자가 화면을 뒤덮으므로 숫자를 띄우지 않는다.
+		if (!DamageSources.IsSilentTick(elementId))
+			DamageNumberSpawner.Spawn(this, GlobalPosition + Vector3.Up * 1.3f, amount, elementId, crit);
+
+		if (DamageSources.IsWeaponAttack(elementId))
+			ApplyAttackItemEffects(dealt);
+
+		// 처형: 피해를 받은 뒤 남은 체력이 기준 이하면 마저 죽인다(독 틱 등 모든 피해에 적용).
+		if (_health > 0 && _health <= _definition.MaxHealth * ItemEffects.ExecuteFraction(ItemLevel(ItemKind.Execute)))
+			_health = 0;
 
 		if (_health <= 0)
 		{
@@ -424,7 +518,135 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		_hitSquash.Play();
 	}
 
+	private int ItemLevel(ItemKind item)
+	{
+		_gameManager ??= GetNode<GameManager>("/root/GameManager");
+		return _gameManager.Progression.Items.LevelOf(item);
+	}
+
+	/// <summary>플레이어의 무기 공격이 맞았을 때 붙는 아이템 효과 — 독(남은 시간 갱신), 흡혈(실제로 준 피해
+	/// 비율만큼 회복), 밀치기(플레이어 반대 방향 수평 속도 추가). dealt는 남은 체력을 넘는 초과분을 뺀
+	/// 실제 피해량이다.</summary>
+	private void ApplyAttackItemEffects(double dealt)
+	{
+		int poison = ItemLevel(ItemKind.Poison);
+		if (poison > 0)
+		{
+			_poisonDps = ItemEffects.PoisonDps(poison);
+			_poisonRemaining = (float)ItemEffects.PoisonDurationSeconds;
+			RefreshStatusTint();
+		}
+
+		int slow = ItemLevel(ItemKind.Slow);
+		if (slow > 0)
+		{
+			_slowFraction = ItemEffects.SlowFraction(slow);
+			_slowRemaining = (float)ItemEffects.SlowDurationSeconds;
+			RefreshStatusTint();
+		}
+
+		int lifesteal = ItemLevel(ItemKind.Lifesteal);
+		if (lifesteal > 0 && _target is not null)
+		{
+			_playerHealth ??= _target.GetNodeOrNull<PlayerHealth>("Health");
+			_playerHealth?.Heal(dealt * ItemEffects.LifestealFraction(lifesteal));
+		}
+
+		int knockback = ItemLevel(ItemKind.Knockback);
+		if (knockback > 0 && _target is not null && _health > 0)
+		{
+			Vector3 away = GlobalPosition - _target.GlobalPosition;
+			var horizontal = new Vector2(away.X, away.Z);
+			if (horizontal.LengthSquared() > 0.0001f)
+			{
+				_knockbackVelocity += horizontal.Normalized() * (float)ItemEffects.KnockbackImpulse(knockback);
+				if (_knockbackVelocity.Length() > ItemEffects.KnockbackMaxSpeed)
+					_knockbackVelocity = _knockbackVelocity.Normalized() * (float)ItemEffects.KnockbackMaxSpeed;
+			}
+		}
+	}
+
+	/// <summary>독이 걸려 있는 동안 PoisonTickSeconds마다 초당 피해 × 틱 간격만큼 피해를 준다. 시간이 다
+	/// 되면 독 색을 원래대로 되돌린다.</summary>
+	private void TickPoison(float delta)
+	{
+		if (_poisonRemaining <= 0f)
+			return;
+
+		_poisonRemaining -= delta;
+		_poisonTickTimer += delta;
+		if (_poisonTickTimer >= (float)ItemEffects.PoisonTickSeconds)
+		{
+			_poisonTickTimer -= (float)ItemEffects.PoisonTickSeconds;
+			TakeDamage(_poisonDps * ItemEffects.PoisonTickSeconds, DamageSources.Poison);
+		}
+
+		if (_poisonRemaining <= 0f)
+			RefreshStatusTint();
+	}
+
+	/// <summary>슬로우가 걸려 있는 동안 남은 시간을 줄이고, 끝나면 색을 되돌린다.</summary>
+	private void TickSlow(float delta)
+	{
+		if (_slowRemaining <= 0f)
+			return;
+
+		_slowRemaining -= delta;
+		if (_slowRemaining <= 0f)
+			RefreshStatusTint();
+	}
+
+	/// <summary>걸려 있는 상태이상(독 = 초록, 슬로우 = 파랑, 둘 다면 섞은 색)에 맞춰 스프라이트 색을 정한다.</summary>
+	private void RefreshStatusTint()
+	{
+		if (_dead || _icon is null)
+			return;
+
+		bool poisoned = _poisonRemaining > 0f;
+		bool slowed = _slowRemaining > 0f;
+		_icon.Modulate = poisoned && slowed ? PoisonTint.Lerp(SlowTint, 0.5f)
+			: poisoned ? PoisonTint
+			: slowed ? SlowTint
+			: Colors.White;
+	}
+
+	/// <summary>origin에서 수평으로 멀어지는 방향으로 순간 속도 speed(m/s)를 준다 — 밀치기 아이템과 같은
+	/// 감쇠로 줄어든다(밀려나는 거리 ≈ speed / KnockbackDecayPerSecond). 부활한 플레이어 주변을 비울 때 쓴다.</summary>
+	public void Shove(Vector3 origin, float speed)
+	{
+		if (_dead)
+			return;
+
+		Vector3 away = GlobalPosition - origin;
+		var horizontal = new Vector2(away.X, away.Z);
+		if (horizontal.LengthSquared() < 0.0001f)
+			horizontal = Vector2.Right;
+		_knockbackVelocity = horizontal.Normalized() * speed;
+	}
+
+	/// <summary>밀치기로 쌓인 수평 속도를 이번 프레임 이동 속도에 더하고 지수로 줄인다. 끌려오는 중(Pull)에는
+	/// 더하지 않는다(끌어당김이 우선).</summary>
+	private void ApplyKnockback(ref Vector3 velocity, float delta)
+	{
+		if (_knockbackVelocity.LengthSquared() < 0.01f)
+		{
+			_knockbackVelocity = Vector2.Zero;
+			return;
+		}
+
+		if (_pullTimer <= 0f)
+		{
+			velocity.X += _knockbackVelocity.X;
+			velocity.Z += _knockbackVelocity.Y;
+		}
+		_knockbackVelocity *= Mathf.Exp(-(float)ItemEffects.KnockbackDecayPerSecond * delta);
+	}
+
 	private const string LegionId = "legion";
+
+	/// <summary>죽은 몬스터 중심(지면 위 GroundOffset 높이)에서 경험치 오브를 이만큼 아래로
+	/// 내려 떨어뜨린다 — 오브가 몸통 한가운데가 아니라 지면 가까이에서 둥실거리게.</summary>
+	private const float ExperienceOrbDropDepth = 0.15f;
 
 	private void Die()
 	{
@@ -436,6 +658,7 @@ public partial class Enemy : CharacterBody3D, IDamageable, IContactDamageSource
 		var gameManager = GetNode<GameManager>("/root/GameManager");
 		// 사망 화면 "처치한 유닛" 표시용 — 종류 무관, 상한 없이 전부 센다.
 		gameManager.RegisterKill();
+		ExperienceOrb.Spawn(this, GlobalPosition + Vector3.Down * ExperienceOrbDropDepth, _definition.ExperienceReward);
 
 		// "일반 몬스터 처치" 목표는 일반 몬스터 전용 — 별도 타이머로 등장하는
 		// "재앙의 군단"은 이 카운터에 안 들어간다.

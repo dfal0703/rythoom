@@ -372,8 +372,8 @@ public partial class PlayerCombat : Node
         // 체크를 하므로 여기선 그냥 호출만 하면 된다.
         EndChargeIfInProgress(_conductor.GetMeasureLabel());
 
-        // 콤보는 장착 무기 하나로 WeaponSheetMusicLibrary를 조회해 매칭한다.
-        var preset = WeaponSheetMusicLibrary.Find(_gameManager.EquippedWeaponId);
+        // 콤보는 장착 무기 하나의 악보(전투 중에는 해금한 것만)로 매칭한다.
+        var preset = _gameManager.GetActiveSheetMusic(_gameManager.EquippedWeaponId);
         var matched = SheetMusicMatcher.Match(preset?.Slots, _measureInputs);
         if (matched is not null)
         {

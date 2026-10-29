@@ -1,4 +1,4 @@
-[gd_scene load_steps=28 format=3]
+[gd_scene load_steps=34 format=3]
 
 [ext_resource type="Script" path="res://adapter/Player/FpsController.cs" id="1"]
 [ext_resource type="Script" path="res://adapter/Player/PlayerCombat.cs" id="2"]
@@ -19,6 +19,12 @@
 [ext_resource type="Script" path="res://adapter/UI/DeathScreen.cs" id="19"]
 [ext_resource type="Script" path="res://adapter/Player/ShotgunViewModel.cs" id="20"]
 [ext_resource type="PackedScene" path="res://scenes/shotgun_model.tscn" id="21"]
+[ext_resource type="Script" path="res://adapter/UI/ExperienceBar.cs" id="22"]
+[ext_resource type="Script" path="res://adapter/UI/LevelUpScreen.cs" id="23"]
+[ext_resource type="Script" path="res://adapter/UI/ItemBar.cs" id="24"]
+[ext_resource type="Script" path="res://adapter/UI/MapObjectCountHud.cs" id="25"]
+[ext_resource type="Script" path="res://adapter/UI/TimeStopOverlay.cs" id="26"]
+[ext_resource type="Script" path="res://adapter/Player/ItemAbilityRunner.cs" id="27"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1"]
 radius = 0.4
@@ -140,6 +146,9 @@ script = ExtResource("2")
 unique_name_in_owner = true
 script = ExtResource("10")
 
+[node name="ItemAbilityRunner" type="Node" parent="."]
+script = ExtResource("27")
+
 [node name="Interaction" type="Node" parent="."]
 unique_name_in_owner = true
 script = ExtResource("16")
@@ -201,12 +210,46 @@ offset_bottom = 159.0
 mouse_filter = 2
 script = ExtResource("8")
 
+[node name="ItemBar" type="Control" parent="CombatHud"]
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 166.0
+offset_right = 316.0
+offset_bottom = 200.0
+mouse_filter = 2
+script = ExtResource("24")
+
+[node name="ExperienceBar" type="Control" parent="CombatHud"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -34.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("22")
+
 [node name="BattleObjectiveHud" type="Control" parent="CombatHud"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("13")
+
+[node name="MapObjectCountHud" type="Control" parent="CombatHud"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("25")
+
+[node name="TimeStopOverlay" type="Control" parent="CombatHud"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("26")
 
 [node name="ScreenFlash" type="Control" parent="CombatHud"]
 anchors_preset = 15
@@ -221,6 +264,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("18")
+
+[node name="LevelUpScreen" type="Control" parent="CombatHud"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("23")
 
 [node name="DeathScreen" type="Control" parent="CombatHud"]
 anchors_preset = 15

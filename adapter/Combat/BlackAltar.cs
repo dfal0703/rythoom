@@ -18,8 +18,9 @@ namespace Rythoom.Adapter.Combat;
 ///
 /// GameManager.BossAltarObjectiveReady 발신 시 제단이 "활성화"되어 빛나기 시작한다 —
 /// 받침대 재질에 보라색 발광(Emission)을 켜고, GlowLight(OmniLight3D)를 보이게 해서
-/// 주변 지형도 실제로 밝힌다. 둘 다 순수 사인파로 은은하게 밝기가 오르내린다
-/// (AmmoHud의 깜빡임 장식과 같은 방식) — 활성화 전에는 완전히 꺼진 검은 돌덩이 그대로.
+/// 주변 지형도 실제로 밝힌다. 하늘로 뻗는 보라색 빛기둥도 함께 켜져(미니맵이 없어 맵 어디서든
+/// 제단 위치를 찾을 수 있다) 이 셋이 순수 사인파로 은은하게 밝기가 오르내린다(AmmoHud의 깜빡임
+/// 장식과 같은 방식) — 활성화 전에는 완전히 꺼진 검은 돌덩이 그대로.
 ///
 /// 보스 몬스터가 아직 정해지지 않아 실제 소환 로직은 TODO — 지금은 Interact()가
 /// 로그만 남긴다.
@@ -34,10 +35,16 @@ public partial class BlackAltar : Area3D, IInteractable
     [Export] public float ActiveLightEnergyBase = 1.2f;
     [Export] public float ActiveLightEnergyAmplitude = 0.5f;
     [Export] public float ActiveGlowPulseHz = 0.5f;
+    [Export] public float BeamHeight = 45f;
+    [Export] public float BeamRadius = 0.3f;
+    [Export] public float BeamAlphaBase = 0.22f;
+    [Export] public float BeamAlphaAmplitude = 0.1f;
 
     private bool _active;
     private StandardMaterial3D? _pedestalMaterial;
     private OmniLight3D? _glowLight;
+    private MeshInstance3D _beam = null!;
+    private StandardMaterial3D _beamMaterial = null!;
     private GameManager _gameManager = null!;
 
     public string InteractionName => "검은색 제단";
@@ -61,6 +68,8 @@ public partial class BlackAltar : Area3D, IInteractable
         if (HasNode(GlowLightPath) && GetNode(GlowLightPath) is OmniLight3D light)
             _glowLight = light;
 
+        BuildBeam();
+
         _gameManager = GetNode<GameManager>("/root/GameManager");
         _gameManager.BossAltarObjectiveReady += OnBossAltarReady;
     }
@@ -70,9 +79,31 @@ public partial class BlackAltar : Area3D, IInteractable
         _gameManager.BossAltarObjectiveReady -= OnBossAltarReady;
     }
 
+    /// <summary>활성화 전에는 숨겨 둔 반투명 보라색 기둥 — 활성화되면 켜진다.</summary>
+    private void BuildBeam()
+    {
+        _beamMaterial = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            AlbedoColor = ActiveGlowColor with { A = BeamAlphaBase },
+        };
+        _beam = new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = BeamRadius, BottomRadius = BeamRadius, Height = BeamHeight, RadialSegments = 12 },
+            MaterialOverride = _beamMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Position = new Vector3(0f, BeamHeight / 2f, 0f),
+            Visible = false,
+        };
+        AddChild(_beam);
+    }
+
     private void OnBossAltarReady()
     {
         _active = true;
+        _beam.Visible = true;
 
         if (_pedestalMaterial is not null)
         {
@@ -100,6 +131,8 @@ public partial class BlackAltar : Area3D, IInteractable
 
         if (_glowLight is not null)
             _glowLight.LightEnergy = ActiveLightEnergyBase + pulse * ActiveLightEnergyAmplitude;
+
+        _beamMaterial.AlbedoColor = ActiveGlowColor with { A = BeamAlphaBase + pulse * BeamAlphaAmplitude };
     }
 
     public void Interact()

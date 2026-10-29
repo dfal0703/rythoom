@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Rythoom.Core.Combat;
 
@@ -7,6 +8,16 @@ namespace Rythoom.Core.Combat;
 public sealed record WeaponSheetMusicPreset(string WeaponId, IReadOnlyList<SheetMusic> Slots)
 {
     public const int SlotCount = 4;
+
+    /// <summary>해금된 스킬(unlockedSkillIds)의 악보만 원래 슬롯 위치에 남기고 나머지
+    /// 슬롯은 빈 악보로 바꾼 사본.</summary>
+    public WeaponSheetMusicPreset OnlyUnlocked(IReadOnlySet<string> unlockedSkillIds) =>
+        this with
+        {
+            Slots = Slots
+                .Select(sheet => !sheet.IsEmpty && unlockedSkillIds.Contains(sheet.SkillId) ? sheet : SheetMusic.Empty)
+                .ToArray(),
+        };
 }
 
 /// <summary>
@@ -14,8 +25,9 @@ public sealed record WeaponSheetMusicPreset(string WeaponId, IReadOnlyList<Sheet
 /// 보관한다. 대부분의 슬롯은 아직 비어있고, 콤보가 정해지면 KnownSheets에 데이터만
 /// 추가하면 됨.
 ///
-/// "산탄 강화"(shotgun_boost): 0박 단일 노트 + 1~3박 롱노트 하나(재발동마다 데미지
-/// 배율이 오르는 중첩형 버프, SkillCaster.ActivateShotgunBoost/StackingSkillBuff 참고).
+/// "산탄 강화"(shotgun_boost): 0박 단일 노트 + 1~3박 롱노트 하나(데미지 배율 버프 —
+/// 기본은 재발동 시 지속시간만 갱신되고, 스킬 강화를 하면 단계가 중첩된다.
+/// SkillCaster.ActivateShotgunBoost/StackingSkillBuff 참고).
 ///
 /// "지뢰탄"(shotgun_mine): 0~2박 롱노트 + 단일 노트 둘 — 발동하면 "다음 한 발"을
 /// 산탄 지뢰로 충전한다(SkillCaster.ChargeShotgunMine 참고).
@@ -27,7 +39,6 @@ public sealed record WeaponSheetMusicPreset(string WeaponId, IReadOnlyList<Sheet
 public static class WeaponSheetMusicLibrary
 {
     private static readonly string[] WeaponIds = { "shotgun", "laser", "sniper", "melee" };
-    private static readonly SheetMusic EmptySheet = new("", new BeatNote?[SheetMusic.TickCount]);
 
     // 8칸 = 눈금 0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5 (인덱스 0~7).
     // [단일(0박)] [-] [롱 시작(1박)] [롱(1.5박)] [롱(2박)] [롱(2.5박)] [롱 끝(3박)] [-]
@@ -109,7 +120,7 @@ public static class WeaponSheetMusicLibrary
     {
         var slots = new SheetMusic[WeaponSheetMusicPreset.SlotCount];
         for (int i = 0; i < slots.Length; i++)
-            slots[i] = EmptySheet;
+            slots[i] = SheetMusic.Empty;
 
         if (KnownSheets.TryGetValue(weaponId, out var sheets))
             for (int i = 0; i < sheets.Length; i++)

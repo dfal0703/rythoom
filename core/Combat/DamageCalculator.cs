@@ -49,6 +49,16 @@ public static class DamageCalculator
     public static int WeaponChargePelletCount(WeaponDefinition weapon) =>
         System.Math.Max(1, (int)System.Math.Round(weapon.PelletCount * weapon.ChargePelletCountMultiplier));
 
+    /// <summary>산탄 강화가 도달할 수 있는 가장 높은 단계 — ShotgunBoostMultiplier 표의
+    /// 마지막 항목과 같아야 한다.</summary>
+    public const int ShotgunBoostTierCap = 3;
+
+    /// <summary>산탄 강화의 중첩 가능한 최대 단계 — 스킬 강화가 없으면 1(재발동해도
+    /// 단계는 그대로이고 지속시간만 갱신), 스킬 강화 한 번마다 1씩 늘어
+    /// ShotgunBoostTierCap에서 멈춘다.</summary>
+    public static int ShotgunBoostMaxTier(int enhancementLevel) =>
+        System.Math.Clamp(1 + enhancementLevel, 1, ShotgunBoostTierCap);
+
     /// <summary>산탄총 콤보 스킬 "산탄 강화"(shotgun_boost)의 단계별 데미지 배율 —
     /// 1단계 1.5배, 2단계 2.0배, 3단계 2.5배. 0단계(비활성)는 1.0배(영향 없음).
     /// SkillCaster가 매 발사 시점에 현재 단계(StackingSkillBuff.CurrentTier)를

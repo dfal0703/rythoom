@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using Godot;
 using Rythoom.Adapter.Resources;
+using Rythoom.Core;
 using Rythoom.Core.Combat;
+using Rythoom.Core.Items;
+using Rythoom.Core.Progression;
 
 namespace Rythoom.Adapter.Autoload;
 
@@ -37,17 +40,65 @@ public partial class GameManager : Node
     public IReadOnlyDictionary<string, WeaponDefinition> Weapons => _weapons;
     private readonly Dictionary<string, WeaponDefinition> _weapons = new();
 
+    /// <summary>이번 판의 성장 상태(레벨/경험치/해금한 악보/스킬 강화) — 배틀 진입
+    /// (ResetBattleObjective)과 타이틀 복귀(ResetAll) 때 초기화된다.</summary>
+    public RunProgression Progression { get; } = new();
+
+    /// <summary>이번 판에서 스킬마다 쌓인 강화 횟수 — 스킬은 이 값을 읽어 자기 효과를 바꾼다.</summary>
+    public SkillEnhancements SkillEnhancements => Progression.Enhancements;
+
+    /// <summary>경험치/레벨이 바뀔 때마다 — 경험치 바가 다시 그린다.</summary>
+    [Signal]
+    public delegate void ExperienceChangedEventHandler();
+
+    /// <summary>선택 화면이 열려야 할 때(레벨업 또는 스탯 제단) — CurrentChoiceSource/
+    /// CurrentLevelUpLevel/CurrentLevelUpChoices를 읽어 선택 화면을 띄운다. 선택하면
+    /// ChooseLevelUp으로 돌려준다.</summary>
+    [Signal]
+    public delegate void LevelUpChoiceRequestedEventHandler();
+
+    /// <summary>쓸 수 있는 악보(GetActiveSheetMusic 결과)가 바뀌었을 때 — 악보 패널이 다시
+    /// 그린다.</summary>
+    [Signal]
+    public delegate void SheetMusicChangedEventHandler();
+
+    /// <summary>스탯 제단 스탯(Progression.Stats)이 바뀌었을 때(선택·초기화) — 최대 체력처럼 값을
+    /// 들고 있는 소비처가 다시 계산한다. 이동 속도·방어력·경험치는 쓸 때마다 읽으므로 구독이
+    /// 필요 없다.</summary>
+    [Signal]
+    public delegate void StatsChangedEventHandler();
+
+    /// <summary>가진 아이템(Progression.Items)이 바뀌었을 때(획득·초기화) — 아이템 바가 다시 그리고,
+    /// 보호막처럼 상태를 들고 있는 소비처(PlayerHealth)가 다시 맞춘다. 독·흡혈·밀치기·처형·가시는
+    /// 쓸 때마다 단계를 읽으므로 구독이 필요 없다.</summary>
+    [Signal]
+    public delegate void ItemsChangedEventHandler();
+
+    /// <summary>지금 화면에 떠 있는 선택지 — 비어있으면 선택 중이 아니다.</summary>
+    public IReadOnlyList<LevelUpChoice> CurrentLevelUpChoices { get; private set; } = System.Array.Empty<LevelUpChoice>();
+
+    /// <summary>CurrentLevelUpChoices가 열린 레벨(스탯 제단이면 0).</summary>
+    public int CurrentLevelUpLevel { get; private set; }
+
+    /// <summary>CurrentLevelUpChoices가 열린 계기.</summary>
+    public ChoiceSource CurrentChoiceSource { get; private set; }
+
+    /// <summary>선택지를 열지 못하고 줄 서 있는 선택들 — 경험치가 한 번에 여러 레벨을 올렸거나
+    /// 선택 중에 또 레벨이 오르거나 제단이 활성화된 경우, 앞 선택이 끝나야 다음 것이 열린다.</summary>
+    private readonly Queue<PendingChoice> _pendingChoices = new();
+    private readonly System.Random _levelUpRandom = new();
+
     [Signal]
     public delegate void StateChangedEventHandler(GameFlowState newState);
 
     [Signal]
     public delegate void EquippedWeaponChangedEventHandler(string weaponId);
 
-    /// <summary>목표는 지금 "일반 몬스터 20마리 처치" 하나뿐 — 달성 즉시 NoticeCenter로
+    /// <summary>목표는 지금 "일반 몬스터 100마리 처치" 하나뿐 — 달성 즉시 NoticeCenter로
     /// 알리고, BossPromptDelaySeconds 뒤 BossAltarObjectiveReady를 발신해 우상단 목표
     /// 문구(BattleObjectiveHud)를 다음 목표로 바꾼다. 보스 소환 자체는 검은색 제단
     /// (BlackAltar)의 별도 TODO.</summary>
-    public const int NormalMonsterKillTarget = 20;
+    public const int NormalMonsterKillTarget = 100;
     public const double BossPromptDelaySeconds = 2.5;
 
     public int NormalMonsterKillCount { get; private set; }
@@ -75,7 +126,7 @@ public partial class GameManager : Node
     /// 읽어 표시만 하고, EnemySpawner(재앙의 군단 전용)는 LegionTimerElapsed를 구독해
     /// 스폰을 시작하므로 표시와 실제 발동이 어긋나지 않는다. GetTree().CreateTimer는
     /// 기본 processAlways=true라 일시정지·씬 전환에도 안전하지 않아 쓰지 않는다.</summary>
-    public const double LegionCountdownSeconds = 60.0;
+    public const double LegionCountdownSeconds = 300.0;
 
     /// <summary>재앙의 군단 소환까지 이 시간(초) 이하로 남으면 미리 notice로 한 번
     /// 알린다 — ActivateLegion의 "소환되었습니다" notice와는 별개.</summary>
@@ -84,6 +135,21 @@ public partial class GameManager : Node
     public bool LegionActive { get; private set; }
     private double _legionElapsedSeconds;
     private bool _legionWarningPushed;
+
+    /// <summary>재앙의 군단이 소환된 뒤 흐른 시간(초) — 이 값으로 군단 강화 단계가 정해진다.</summary>
+    private double _legionActiveSeconds;
+
+    /// <summary>시간 정지(아이템)가 끝날 때까지 남은 시간(초) — 0이면 멈춘 게 아니다. 몬스터(Enemy)가 매 틱 읽어
+    /// 굳고, 배틀 시간과 같이 _Process delta로 줄어들어 일시정지 중에는 멈춘다.</summary>
+    public double TimeStopRemaining { get; private set; }
+
+    /// <summary>이번 시간 정지가 처음에 몇 초였는지 — 남은 비율을 그리는 화면(TimeStopOverlay)이 쓴다.</summary>
+    public double TimeStopTotal { get; private set; }
+
+    public bool IsTimeStopped => TimeStopRemaining > 0.0;
+
+    /// <summary>재앙의 군단의 현재 강화 단계(LegionScaling) — 새로 나오는 군단 몬스터가 이 단계로 만들어진다.</summary>
+    public int LegionStrengthStep { get; private set; }
 
     /// <summary>목표 달성 후 BossPromptDelaySeconds가 지나면 BossAltarReady를 true로
     /// 바꾸고 신호를 보낸다 — LegionCountdownSeconds와 같은 이유로 _Process 누적을 쓴다.</summary>
@@ -105,6 +171,8 @@ public partial class GameManager : Node
             return;
 
         BattleElapsedSeconds += delta;
+        if (TimeStopRemaining > 0.0)
+            TimeStopRemaining = Mathf.Max(0.0, TimeStopRemaining - delta);
 
         if (!LegionActive)
         {
@@ -118,6 +186,16 @@ public partial class GameManager : Node
 
             if (_legionElapsedSeconds >= LegionCountdownSeconds)
                 ActivateLegion();
+        }
+        else
+        {
+            _legionActiveSeconds += delta;
+            int step = LegionScaling.StepOf(_legionActiveSeconds);
+            if (step > LegionStrengthStep)
+            {
+                LegionStrengthStep = step;
+                GetNode<NoticeCenter>("/root/NoticeCenter").Push($"재앙의 군단이 더 강해졌습니다. (강화 {step})", NoticeCenter.WarningColor);
+            }
         }
 
         if (_bossPromptPending)
@@ -154,11 +232,20 @@ public partial class GameManager : Node
         LegionActive = false;
         _legionElapsedSeconds = 0.0;
         _legionWarningPushed = false;
+        _legionActiveSeconds = 0.0;
+        LegionStrengthStep = 0;
+        TimeStopRemaining = 0.0;
+        TimeStopTotal = 0.0;
         _bossPromptPending = false;
         _bossPromptElapsedSeconds = 0.0;
         TotalKillCount = 0;
         BattleElapsedSeconds = 0.0;
         BattleTimersActive = false;
+        Progression.Reset();
+        _pendingChoices.Clear();
+        CurrentLevelUpChoices = System.Array.Empty<LevelUpChoice>();
+        CurrentLevelUpLevel = 0;
+        CurrentChoiceSource = ChoiceSource.LevelUp;
     }
 
     /// <summary>배틀맵 진입 시(CombatSession) 호출 — 이전 판의 처치 수/타이머가 새
@@ -167,6 +254,159 @@ public partial class GameManager : Node
     {
         ResetBattleObjectiveState();
         BattleTimersActive = true;
+        EmitSignal(SignalName.ExperienceChanged);
+        EmitSignal(SignalName.SheetMusicChanged);
+        EmitSignal(SignalName.StatsChanged);
+        EmitSignal(SignalName.ItemsChanged);
+    }
+
+    /// <summary>시간을 seconds초 멈춘다(아이템 "시간 정지") — 이미 멈춰 있으면 더 긴 쪽으로 이어진다.</summary>
+    public void StartTimeStop(double seconds)
+    {
+        if (!BattleTimersActive || seconds <= 0.0)
+            return;
+
+        TimeStopRemaining = Mathf.Max(TimeStopRemaining, seconds);
+        TimeStopTotal = TimeStopRemaining;
+        GetNode<NoticeCenter>("/root/NoticeCenter").Push("시간 정지!", NoticeCenter.QuestCompleteColor);
+    }
+
+    /// <summary>부서진 상자(TreasureChest)가 아이템을 내놓는다 — 받을지 말지 고르는 선택을 줄 세운다(다른
+    /// 선택이 열려 있으면 그게 끝난 뒤에 열린다). 어느 아이템이 나올지는 선택이 열릴 때 뽑는다.
+    /// 더 얻을 아이템이 없으면(전부 최대 단계) 아무 것도 세우지 않고 false를 반환한다.</summary>
+    public bool RequestItemChoice()
+    {
+        if (!BattleTimersActive || !Progression.Items.CanRoll())
+            return false;
+
+        _pendingChoices.Enqueue(new PendingChoice(ChoiceSource.Chest, 0));
+        OpenNextChoice();
+        return true;
+    }
+
+    /// <summary>전투 중에 쓸 수 있는 악보 프리셋 — 전투에서는 해금한 악보만 제 슬롯 위치에 남고
+    /// 나머지 슬롯은 비어있다. 전투가 아닐 때(로비 등)는 무기의 악보가 전부 열려 있다.
+    /// 악보를 읽는 곳은 WeaponSheetMusicLibrary.Find 대신 이 메서드를 쓴다.</summary>
+    public WeaponSheetMusicPreset? GetActiveSheetMusic(string? weaponId)
+    {
+        var full = WeaponSheetMusicLibrary.Find(weaponId);
+        if (full is null || CurrentState is not (GameFlowState.Combat or GameFlowState.WaveClear))
+            return full;
+        return Progression.FilterUnlocked(full);
+    }
+
+    /// <summary>경험치를 얻는다(ExperienceOrb 획득). 전투 중이 아니면 무시한다. 스탯 제단의
+    /// 경험치 획득량 배율이 곱해진다. 레벨이 오르면 선택 레벨은 선택지를 열고, 선택지가 없는
+    /// 레벨은 알림만 띄운다.</summary>
+    public void AddExperience(double amount)
+    {
+        if (!BattleTimersActive)
+            return;
+
+        var reachedLevels = Progression.AddExperience(amount * Progression.Stats.ExperienceMultiplier);
+        EmitSignal(SignalName.ExperienceChanged);
+        foreach (int level in reachedLevels)
+            _pendingChoices.Enqueue(new PendingChoice(ChoiceSource.LevelUp, level));
+        OpenNextChoice();
+    }
+
+    /// <summary>스탯 제단이 활성화됐을 때(StatAltar) 스탯 선택지를 요청한다 — 다른 선택이 열려
+    /// 있으면 그게 끝난 뒤에 열린다. 전투 중이 아니면 무시한다.</summary>
+    public void RequestStatChoice()
+    {
+        if (!BattleTimersActive)
+            return;
+
+        _pendingChoices.Enqueue(new PendingChoice(ChoiceSource.StatAltar, 0));
+        OpenNextChoice();
+    }
+
+    /// <summary>대기 중인 선택 중 선택지가 있는 첫 번째를 열어 LevelUpChoiceRequested를 발신한다.
+    /// 이미 선택 중이면 아무 것도 안 한다. 선택지가 없는 레벨업은 알림만 띄우고 넘어간다.</summary>
+    private void OpenNextChoice()
+    {
+        if (CurrentLevelUpChoices.Count > 0)
+            return;
+
+        var notices = GetNode<NoticeCenter>("/root/NoticeCenter");
+        while (_pendingChoices.Count > 0)
+        {
+            var pending = _pendingChoices.Dequeue();
+            var choices = GenerateChoices(pending);
+            if (choices.Count == 0)
+            {
+                notices.Push(
+                    pending.Source == ChoiceSource.Chest ? "더 얻을 수 있는 아이템이 없습니다." : $"레벨 {pending.Level}",
+                    NoticeCenter.InfoColor);
+                continue;
+            }
+
+            CurrentChoiceSource = pending.Source;
+            CurrentLevelUpLevel = pending.Level;
+            CurrentLevelUpChoices = choices;
+            EmitSignal(SignalName.LevelUpChoiceRequested);
+            return;
+        }
+    }
+
+    /// <summary>열리는 순간의 상태로 선택지를 만든다 — 상자는 줄 서 있는 사이 다른 상자로 아이템이 전부
+    /// 최대 단계가 됐을 수 있어 비어서 돌아올 수 있다(받을 아이템과 "받지 않음" 한 쌍).</summary>
+    private IReadOnlyList<LevelUpChoice> GenerateChoices(PendingChoice pending)
+    {
+        switch (pending.Source)
+        {
+            case ChoiceSource.StatAltar:
+                return StatChoicePolicy.Generate(_levelUpRandom);
+            case ChoiceSource.Chest:
+                return Progression.Items.Roll(_levelUpRandom) is { } item
+                    ? new[] { LevelUpChoice.Take(item), LevelUpChoice.Decline(item) }
+                    : System.Array.Empty<LevelUpChoice>();
+            default:
+                return LevelUpChoicePolicy.Generate(
+                    pending.Level,
+                    WeaponSheetMusicLibrary.Find(EquippedWeaponId),
+                    Progression.UnlockedSkills,
+                    Progression.Enhancements,
+                    _levelUpRandom);
+        }
+    }
+
+    /// <summary>열려 있는 선택지 중 index번째를 고른다. 적용한 뒤 대기 중인 다음 선택이 있으면
+    /// 이어서 연다(LevelUpChoiceRequested가 다시 발신된다).</summary>
+    public void ChooseLevelUp(int index)
+    {
+        if (index < 0 || index >= CurrentLevelUpChoices.Count)
+            return;
+
+        var choice = CurrentLevelUpChoices[index];
+        CurrentLevelUpChoices = System.Array.Empty<LevelUpChoice>();
+        Progression.Apply(choice);
+
+        var notices = GetNode<NoticeCenter>("/root/NoticeCenter");
+        switch (choice.Kind)
+        {
+            case LevelUpChoiceKind.UnlockSheet:
+                EmitSignal(SignalName.SheetMusicChanged);
+                notices.Push($"악보 해금 : {SkillDescriptions.NameOf(choice.SkillId)}", NoticeCenter.QuestCompleteColor);
+                break;
+            case LevelUpChoiceKind.EnhanceSkill:
+                notices.Push($"스킬 강화 : {SkillDescriptions.NameOf(choice.SkillId)} Lv.{Progression.Enhancements.LevelOf(choice.SkillId)}", NoticeCenter.QuestCompleteColor);
+                break;
+            case LevelUpChoiceKind.StatBoost:
+                EmitSignal(SignalName.StatsChanged);
+                notices.Push($"스탯 증가 : [{RarityInfo.NameOf(choice.Rarity)}] {StatDescriptions.IncreaseText(choice.Stat, choice.Rarity)}", NoticeCenter.QuestCompleteColor);
+                break;
+            case LevelUpChoiceKind.BoostDamage:
+                notices.Push($"피해 증가 : {SkillDescriptions.NameOf(choice.SkillId)} +{Progression.Enhancements.DamageBoostLevelOf(choice.SkillId) * SkillEnhancements.DamageBoostPerLevel * 100:0}%", NoticeCenter.QuestCompleteColor);
+                break;
+            case LevelUpChoiceKind.TakeItem:
+                EmitSignal(SignalName.ItemsChanged);
+                notices.Push($"아이템 획득 : [{RarityInfo.NameOf(ItemEffects.RarityOf(choice.Item))}] {ItemDescriptions.NameOf(choice.Item)} Lv.{Progression.Items.LevelOf(choice.Item)}", NoticeCenter.QuestCompleteColor);
+                notices.Push(ItemDescriptions.SummaryOf(choice.Item), NoticeCenter.InfoColor);
+                break;
+        }
+
+        OpenNextChoice();
     }
 
     /// <summary>타이틀 화면 도달 시(TitleScreen._Ready) 호출 — 배틀 상태를 전부 초기값으로

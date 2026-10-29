@@ -21,6 +21,9 @@ public partial class EnemyResource : Resource
     /// <summary>"재앙의 군단" 전용 연출(흑백 스프라이트 + 검은색 오오라)을 켤지 —
     /// 둘 다 별도 에셋 없이 런타임에 만든다(BuildGrayscaleTexture/SetupAura).</summary>
     [Export] public bool DarkVariant { get; set; } = false;
+    /// <summary>처치했을 때 플레이어가 얻는 경험치.</summary>
+    [Export] public double ExperienceReward { get; set; } = 1.0;
 
-    public EnemyDefinition ToCore() => new(Id, DisplayName, MaxHealth, MoveSpeed, ContactDamage, DarkVariant);
+    public EnemyDefinition ToCore() =>
+        new(Id, DisplayName, MaxHealth, MoveSpeed, ContactDamage, DarkVariant, ExperienceReward);
 }

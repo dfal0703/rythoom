@@ -275,11 +275,11 @@ public partial class RhythmRing : Control
 
     private float LabelPosition() => (float)_conductor.GetMeasureLabel();
 
-    /// <summary>장착 무기에 비어있지 않은 콤보 악보가 하나라도 등록돼 있는지 —
+    /// <summary>지금 쓸 수 있는 콤보 악보(전투 중에는 해금한 것만)가 하나라도 있는지 —
     /// 있어야만 시작점 마커를 그린다.</summary>
     private bool HasAnyCombo()
     {
-        var preset = WeaponSheetMusicLibrary.Find(_gameManager.EquippedWeaponId);
+        var preset = _gameManager.GetActiveSheetMusic(_gameManager.EquippedWeaponId);
         return preset is not null && preset.Slots.Any(sheet => !sheet.IsEmpty);
     }
 
