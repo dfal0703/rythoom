@@ -6,3 +6,7 @@
 /addons/Project_DJ_Godot/
 # PDJE 확장이 실행할 때마다 프로젝트 루트에 쓰는 런타임 로그
 /logs/
+
+# 오피스 임시/잠금 파일
+~$*
+*.tmp
